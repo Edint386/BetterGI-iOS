@@ -1,0 +1,44 @@
+# Xcode and Swift Package Manager
+/.build/
+/.swiftpm/
+/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.xcresult/
+*.dSYM/
+*.dSYM.zip
+*.ipa
+
+# Local signing and configuration
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.pfx
+*.p8
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.keychain*
+.env
+.env.*
+!.env.example
+
+# Personal test captures
+/screenshots/
+/captures/
+IMG_*.PNG
+IMG_*.png
+IMG_*.HEIC
+截屏*.png
+Screenshot*.png
+
+# macOS and local tools
+.DS_Store
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.venv/
