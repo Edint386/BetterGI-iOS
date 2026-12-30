@@ -1,13 +1,13 @@
 # 触屏助手 · BetterGI Touch
 
-当前版为 0.2.0（构建 3）。这是独立的 iPhone 原型，目标为 iOS 18 及以上的中文触屏界面。用 SwiftUI、Vision 和 Poki 的本地控制组件工作，不需要模型账号、推理服务、剪贴板、照片库全量访问或桌面端 Python 进程。首次使用建议先在「标定」页导入真实横屏截图。
+当前版为 0.2.1（构建 4）。这是独立的 iPhone 原型，目标为 iOS 18 及以上的中文触屏界面。用 SwiftUI、Vision 和 Poki 的本地控制组件工作，不需要模型账号、推理服务、剪贴板、照片库全量访问或桌面端 Python 进程。Duo 预设支持的剧情和选项无需手动标定。
 
 [验证记录](docs/VERIFICATION.md) · [首页](docs/screens/020-home.png) · [常用功能](docs/screens/020-features.png) · [再派遣开关](docs/screens/020-expedition.png) · [拾取预览](docs/screens/020-pickup.png) · [剧情预览](docs/screens/020-dialogue.png) · [分支暂停](docs/screens/020-branch.png)
 
 ## 使用步骤
 
 1. 首先在「设置」匹配实际客户端。国服、云·原神、国际服和国际云版使用各自的应用标识，当前规则按中文界面识别。
-2. **只跑剧情**时打开「推进剧情」和「使用 Duo 内外屏剧情预设」，可以关掉拾取。剧情默认包含黑幕旁白。若想手动处理黑幕，关闭「黑幕点击后继续」。
+2. **只跑剧情**时打开「推进剧情」和「使用 Duo 内外屏剧情预设」，可以关掉拾取。剧情默认包含黑幕旁白。要自动点右侧的对白气泡，在「常用功能 → 对白选择规则」打开「选择普通对白」。如果只想处理单个气泡，选择「只选唯一选项」。关闭此开关仍可推进无分支的普通剧情。
 3. 在「常用功能」里按需打开宝箱、调查、传送或奖励功能，初次升级这些开关均关闭。普通对白选择规则和拾取名单也可在这里调整。修改后会自动保存在本机。
 4. 拾取、宝箱和调查共用大世界标记。在「标定」导入完整的触屏截图，点左上角的固定菜单图标并保存，避开小地图。没有标记时，这些功能只提供观察建议。页面功能不要求手动标记。
 5. 打开游戏，进入要操作的页面。切回助手选「只观察」，首次文字识别加载时留在助手页。收到切换提示后，在 15 秒内切回全屏横向游戏。返回助手会停止并显示本轮记录。
@@ -30,6 +30,10 @@
 页面、拾取和分支都需要两帧相符。保护范围包括客户端、锁屏状态、方向、面板、画面年龄及同一目标的重复次数。截图期间系统暂时无法确认显示区域时，会丢弃旧画面并暂停点按。只有连续两张新的全屏横向截图布局一致，才重新识别。8 秒内未恢复则停止。切离游戏、锁屏、会话变化或触摸结果不明确会停止，不重发结果未知的触摸。
 
 Duo 先用最长边 569 像素的小图做快速判断，只在需要文字时从同一帧取高分辨率内容。普通对白和黑幕不读整句文字。截图预览与实机触控落点按屏幕比例换算。其它比例可在标定页保存剧情和气泡标记。切换客户端后重新核对。首页会显示读屏、识别、触摸回执耗时和被丢弃的过期帧数。
+
+### 右侧只有一个带括号的短选项
+
+例如“（转动花瓶。）”仍按选项处理。0.2.1 先读取完整文字行，读不清时在同一帧复读一次。对于带括号的低分行，复核时避开最右边的括号。两次都有字时要求位置重叠、正文和数字一致，至少有一次置信度达到 0.50。选项之间仍有 1.5 秒间隔，普通对白切到选项无需额外等满 1.5 秒。选择前仍要在两张有效截图上确认，选项看不清时停下，不会改点下方字幕。
 
 ## 为什么原来碰到黑幕会停下
 
@@ -66,13 +70,14 @@ bash Scripts/package.sh
 
 ### 真实样本
 
-本机七张样本为 2853×2007 的触屏截图，完整截图不入库。内置资源 [InnerScreen.json](Core/Resources/InnerScreen.json) 只含两个 12×12 和两个 16×16 的灰度控件块及相对布局。可用同一处理链重新测量。
+本机八张样本为 2853×2007 的触屏截图，完整截图不入库。内置资源 [InnerScreen.json](Core/Resources/InnerScreen.json) 只含两个 12×12 和两个 16×16 的灰度控件块及相对布局。可用同一处理链重新测量。
 
 ```bash
 swift run touch-replay --measure /path/to/IMG_9419.PNG
 swift run touch-replay --make-inner /path/to/IMG_9420.PNG /path/to/IMG_9419.PNG /tmp/InnerScreen.json
 python3 Scripts/check_screens.py --inner /path/to/inner-screenshots
 bash Scripts/benchmark_dialogue.sh /path/to/inner-screenshots
+bash Scripts/benchmark_choices.sh /path/to/single-choice.png /path/to/IMG_9419.PNG
 python3 Scripts/check_screens.py --teleport /path/to/probe-core/tests/fixtures/teleport
 ```
 
@@ -83,8 +88,9 @@ python3 Scripts/check_screens.py --teleport /path/to/probe-core/tests/fixtures/t
 | IMG_9422 | 字幕消失，等待下一帧。 |
 | IMG_9423、9424 | 不同画面背景，均为普通对白。 |
 | IMG_9432 | 黑幕旁白，在底部“点击后继续”处触摸。 |
+| “转动花瓶”截图 | 自动选择打开时点右侧短句，关闭时停下，不触发普通推进。 |
 
-离线工具显示的是当前处理图的像素位置，点击按相对位置映射到实际面板。内屏原图普通对白的建议落点约为 (1426, 1892)，黑幕约为 (1426, 1796)。9419、9420、9432 用于生成特征，其余四张用作同一组场景的额外检查。这不是独立大样本准确率评估。
+离线工具显示的是当前处理图的像素位置，点击按相对位置映射到实际面板。内屏原图普通对白的建议落点约为 (1426, 1892)，黑幕约为 (1426, 1796)。9419、9420、9432 用于生成特征，其余图片用于回归测试和调节识别区域。样本数量不足以推算总体识别率。
 
 触屏拾取另用 [IannTao/Paimon 的公开 Android 测试帧](https://github.com/IannTao/Paimon/tree/a283ce4d54c93b4e5f36770c7a1ce4e3b8d122b4/probe-core/tests/fixtures/pickup) 做过本地回放。没有复制其实现或把图片随 App 分发。用 `python3 Scripts/check_screens.py --pickup /path/to/pickup` 可重复检查。连续帧回放按文件名中的原始时间评估冷却策略，不含设备读屏、推理耗时或真实点击。
 
@@ -102,9 +108,16 @@ python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphones
 python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --basics
 # 在专用 Duo 模拟器上，用上述内屏截图复核四次普通推进、一次黑幕和分支暂停
 python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --inner /path/to/inner-screenshots
+# 用“转动花瓶”原图单独检查一次选项触摸及后续两帧无误点
+python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --choice /path/to/single-choice.png
+# 模拟云游戏的压缩及小幅偏移，要求两帧分别识别
+python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --choice /path/to/single-choice.png --moving
+# 只运行 iOS 版 Vision 和点击策略，无需跨应用触摸
+bash Scripts/benchmark_choices.sh --simulator "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator \
+  /path/to/single-choice.png /path/to/IMG_9419.PNG
 ```
 
-请指定空白专用模拟器。带 --inner 时测试帧暂存在接收方的沙盒中，脚本完成后清理。运行独立基准测试时，桌面负例默认读取同级工程的 tests/fixtures，可通过 DESKTOP_FIXTURES 指定目录。系统版本、开发者框架加载及模拟器负载会影响实测结果。工程中 QA 目标不嵌入设备 App。
+请指定空白专用模拟器。带 --inner 或 --choice 时测试帧暂存在接收方的沙盒中，脚本完成后清理。运行独立基准测试时，桌面负例默认读取同级工程的 tests/fixtures，可通过 DESKTOP_FIXTURES 指定目录。系统版本、开发者框架加载及模拟器负载会影响实测结果。工程中 QA 目标不嵌入设备 App。
 
 ## 许可与边界
 

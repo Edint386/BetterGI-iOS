@@ -8,10 +8,17 @@ struct TouchFixture: App {
     @State private var step = 0
     @State private var previousTap: TimeInterval?
     private let basics = ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1"
+    private let choice = ProcessInfo.processInfo.environment["TOUCH_CHOICE_QA"] == "1"
+    private let moving = ProcessInfo.processInfo.environment["TOUCH_MOVING_QA"] == "1"
     private let isDialogue = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
     private let frames = [9420, 9421, 9432, 9423, 9424, 9419]
 
     func screenshot() -> UIImage? {
+        if choice {
+            let image = UIImage(contentsOfFile: URL.documentsDirectory.appendingPathComponent("choice.png").path)
+            guard moving else { return image }
+            return image?.jpegData(compressionQuality: 0.5).flatMap { UIImage(data: $0) }
+        }
         let url = URL.documentsDirectory.appendingPathComponent("IMG_\(frames[min(step, frames.count - 1)]).PNG")
         return UIImage(contentsOfFile: url.path)
     }
@@ -21,12 +28,26 @@ struct TouchFixture: App {
                 ZStack {
                     if basics {
                         Image(uiImage: BasicScreens.image(step)).resizable()
-                    } else if isDialogue {
+                    } else if choice && step == 1 {
+                        Color.teal
+                        Label("已收到选项点击", systemImage: "checkmark.circle.fill").foregroundStyle(.white)
+                    } else if isDialogue || choice {
                         if let image = screenshot() {
-                            Image(uiImage: image).resizable()
-                                .overlay(alignment: .bottomTrailing) {
-                                    Color.black.frame(width: geo.size.width * 0.15, height: geo.size.height * 0.025)
+                            Group {
+                                if choice && moving {
+                                    // 模拟云游戏压缩及 1 到 3 像素漂移，避免只验证全屏静态缓存。
+                                    TimelineView(.periodic(from: .now, by: 0.18)) { context in
+                                        let phase = Int(context.date.timeIntervalSinceReferenceDate / 0.18) % 7
+                                        let offset = CGFloat(phase - 3) / 3
+                                        Image(uiImage: image).resizable().offset(x: offset, y: offset)
+                                    }
+                                } else {
+                                    Image(uiImage: image).resizable()
                                 }
+                            }
+                            .overlay(alignment: .bottomTrailing) {
+                                Color.black.frame(width: geo.size.width * 0.15, height: geo.size.height * 0.025)
+                            }
                         } else { Text("缺少本地测试帧") }
                     } else if step >= 2 {
                         Color.green
@@ -42,6 +63,8 @@ struct TouchFixture: App {
                     let hit: Bool
                     if basics {
                         hit = BasicScreens.accepts(CGPoint(x: x, y: y), index: step)
+                    } else if choice {
+                        hit = step == 0 && (0.665...0.77).contains(x) && (0.721...0.756).contains(y)
                     } else if isDialogue {
                         let vertical = frames[min(step, frames.count - 1)] == 9432 ? 0.87...0.91 : 0.92...0.97
                         hit = step < frames.count - 1 && (0.47...0.53).contains(x) && vertical.contains(y)

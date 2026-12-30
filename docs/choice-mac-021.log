@@ -1,0 +1,48 @@
+SAMPLE vase.png
+png choose 0.7109 0.7395 (转动花瓶。 50
+jpg0.5 choose 0.7106 0.7395 (转动花瓶。 50
+jpg0.45 choose 0.7106 0.7394 (转动花瓶。 50
+jpg0.55 choose 0.7106 0.7395 (转动花瓶。 50
+jpg0.7 choose 0.7109 0.7395 (转动花瓶。 50
+jpg0.85 choose 0.7109 0.7395 (转动花瓶。 50
+jpg0.35 choose 0.7106 0.7395 (转动花瓶。 50
+shift-4 choose 0.7095 0.7415 (转动花瓶。 50
+shift-2 choose 0.7133 0.7403 (转动花瓶。 50
+shift-1 choose 0.7106 0.7401 (转动花瓶。 50
+shift1 choose 0.7113 0.7390 (转动花瓶。 50
+shift2 choose 0.7132 0.7387 (转动花瓶。 50
+shift4 choose 0.7123 0.7375 (转动花瓶。 50
+RESULT choose 13/13 · pairs 12/12 · manual 13/13
+2034×1398-0.5 choose 0.7106 0.7392 (转动花瓶。 50
+2034×1398-0.85 choose 0.7105 0.7392 (转动花瓶。 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1902×1338-0.5 choose 0.7091 0.7400 (转动花瓶。 50
+1902×1338-0.85 choose 0.7087 0.7414 (转动花瓶。 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1427×1004-0.5 choose 0.7098 0.7402 (转动花瓶。 50
+1427×1004-0.85 choose 0.7096 0.7409 (转动花瓶。 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+SAMPLE long.png
+png choose 0.7539 0.7394 (先跟着娜斯佳走吧。) 50
+jpg0.5 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 50
+jpg0.45 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 50
+jpg0.55 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 50
+jpg0.7 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 50
+jpg0.85 choose 0.7540 0.7394 (先跟着娜斯佳走吧。) 50
+jpg0.35 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 50
+shift-4 choose 0.7524 0.7413 (先跟着娜斯佳走吧。) 50
+shift-2 choose 0.7536 0.7405 (先跟着娜斯佳走吧。) 50
+shift-1 choose 0.7540 0.7399 (先跟着娜斯佳走吧。) 50
+shift1 choose 0.7543 0.7387 (先跟着娜斯佳走吧。) 50
+shift2 choose 0.7552 0.7385 (先跟着娜斯佳走吧。) 50
+shift4 choose 0.7556 0.7380 (先跟着娜斯佳走吧。) 50
+RESULT choose 13/13 · pairs 12/12 · manual 13/13
+2034×1398-0.5 choose 0.7557 0.7409 (先跟着娜斯佳走吧。) 50
+2034×1398-0.85 choose 0.7557 0.7409 (先跟着娜斯佳走吧。) 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1902×1338-0.5 choose 0.7464 0.7400 (先跟着娜斯佳走吧。 50
+1902×1338-0.85 choose 0.7543 0.7414 (先跟着娜斯佳走吧。) 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1427×1004-0.5 choose 0.7557 0.7417 (先跟着娜斯佳走吧。) 50
+1427×1004-0.85 choose 0.7551 0.7417 (先跟着娜斯佳走吧。) 50
+RESULT choose 2/2 · pairs 1/1 · manual 2/2

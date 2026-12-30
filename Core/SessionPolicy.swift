@@ -38,6 +38,7 @@ public struct SessionPolicy: Sendable {
     private var attempts = 0
     private var lastAction: TimeInterval = -.infinity
     private var lastIntertitle: TimeInterval = -.infinity
+    private var lastChoice: TimeInterval = -.infinity
     private var claim: (kind: ActionKind, time: TimeInterval)?
 
     public func awaitingReward(at now: TimeInterval) -> Bool {
@@ -128,7 +129,10 @@ public struct SessionPolicy: Sendable {
             // 进入黑幕后可直接响应；同类黑幕之间仍须间隔 1.2 秒。
             guard now - lastIntertitle > layout.intertitleCooldown else { return .waiting("等待黑幕切换") }
             cooldown = layout.advanceCooldown
-        case .choose: cooldown = layout.optionCooldown
+        case .choose:
+            // 选项之间保留 1.5 秒冷却。由普通对白切换到选项时，只等正常的推进间隔。
+            guard now - lastChoice >= layout.optionCooldown else { return .waiting("等待选项切换") }
+            cooldown = layout.advanceCooldown
         case .chest, .investigate: cooldown = 0.85
         case .teleport, .mail, .battlePass, .expedition, .redispatch, .dismissReward: cooldown = 0.8
         }
@@ -136,11 +140,7 @@ public struct SessionPolicy: Sendable {
         let limit = action.kind.isPageAction || action.kind == .investigate || action.kind == .chest ? 1 : layout.maxTapsPerTarget
         guard attempts < limit else { return .waiting("同一目标未变化，暂停重复操作") }
         if !armed {
-            // 观察模式也必须使用相同的冷却和重复上限，避免把静止帧数当成建议次数。
-            lastAction = now
-            if black { lastIntertitle = now }
-            attempts += 1
-            consecutive = 0
+            record(action, at: now)
             return .preview(action)
         }
         // 实际触摸还需要该用户的触屏界面标记。纯文字候选只能在预览模式显示。
@@ -164,10 +164,15 @@ public struct SessionPolicy: Sendable {
                 analysis.observation.hasDialogueAnchor && !analysis.observation.markedOptions.isEmpty
         }
         guard confirmed else { return .waiting("需先用本机横屏截图标定对应图标") }
+        record(action, at: now)
+        return .tap(action)
+    }
+
+    private mutating func record(_ action: Suggestion, at now: TimeInterval) {
         lastAction = now
-        if black { lastIntertitle = now }
+        if action.kind == .intertitle { lastIntertitle = now }
+        if action.kind == .choose { lastChoice = now }
         attempts += 1
         consecutive = 0
-        return .tap(action)
     }
 }

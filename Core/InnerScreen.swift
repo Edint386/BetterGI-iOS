@@ -52,16 +52,59 @@ struct InnerScreen: Decodable {
         let image = try optionImage()
         for center in rows {
             let left = center.x + 9 / CGFloat(gray.width)
-            let row = CGRect(x: left, y: center.y - 0.027, width: area.maxX - left, height: 0.054)
-            let labels = try Detector.read(image, in: row)
-            guard labels.count == 1, let label = labels.first, label.rect.minX < 0.74,
-                  abs(label.rect.midY - center.y) < 0.019 else {
+            // 先完整读取文字行。仅在缺字或低置信度时，使用同一张高清截图再读一次。
+            let row = CGRect(x: left, y: center.y - 0.022, width: area.maxX - left, height: 0.044)
+            let primary = try Detector.read(image, in: row)
+            let secondary: [Label]
+            if primary.isEmpty {
+                secondary = try Detector.read(image, in: row.insetBy(dx: 0, dy: -0.005))
+            } else if primary.count == 1, let label = primary.first, label.confidence < layout.minConfidence {
+                let retry = Self.retryRegion(row, label: label, size: CGSize(width: image.width, height: image.height))
+                secondary = try Detector.read(image, in: retry)
+            } else {
+                secondary = []
+            }
+            guard let label = Self.optionLabel(primary, secondary, center: center, settings: settings, layout: layout) else {
                 return Analysis(observation: obs, action: nil, reason: "选项文字未确认，等待手动选择")
             }
             obs.options.append(label)
             obs.markedOptions.append(label)
         }
         return Detector.decide(obs, settings: settings, layout: layout)
+    }
+
+    /// 括号里的动作提示容易把末尾的描边也读成字。复核时只略过右括号，
+    /// 仍须和完整行的正文逐字相符。其余文字保持全宽，减少上下留白。
+    static func retryRegion(_ row: CGRect, label: Label, size: CGSize) -> CGRect {
+        let text = Detector.clean(label.text)
+        if text.hasPrefix("("), text.hasSuffix(")"), !Detector.optionKey(text).isEmpty {
+            let halfGlyph = 0.5 * label.rect.height * size.height / size.width
+            let end = label.rect.maxX - halfGlyph
+            if end > label.rect.midX && end > row.minX && end < row.maxX {
+                return CGRect(x: row.minX, y: row.minY, width: end - row.minX, height: row.height)
+            }
+        }
+        return row.insetBy(dx: 0, dy: 0.001)
+    }
+
+    static func optionLabel(_ primary: [Label], _ secondary: [Label], center: CGPoint,
+                            settings: Settings, layout: Layout) -> Label? {
+        guard primary.count <= 1, secondary.count <= 1 else { return nil }
+        let rows = primary + secondary
+        guard let best = rows.max(by: { $0.confidence < $1.confidence }),
+              best.confidence >= layout.minConfidence else { return nil }
+        let key = Detector.optionKey(best.text)
+        guard !key.isEmpty, rows.allSatisfy({ label in
+            let r = label.rect
+            return r.minX > center.x && r.minX < 0.74 && abs(r.midY - center.y) < 0.019 &&
+                best.rect.contains(r.middle) && r.contains(best.rect.middle) &&
+                Detector.optionKey(label.text) == key
+        }) else { return nil }
+        // 复读不能移除用户指定的暂停词或敏感提示；原文还会在 choose 中统一检查。
+        if rows.count > 1 && rows.contains(where: {
+            Detector.containsAny($0.text, settings.basics.pauseWords + layout.sensitiveTerms)
+        }) { return nil }
+        return best
     }
 }
 

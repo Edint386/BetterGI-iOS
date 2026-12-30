@@ -76,6 +76,11 @@ extension Detector {
         }
     }
 
+    /// 仅用于比较同一行。Vision 可能把描边的右括号漏掉，文字本身、数字和内部标点必须一致。
+    static func optionKey(_ text: String) -> String {
+        clean(text).trimmingCharacters(in: CharacterSet(charactersIn: "()。"))
+    }
+
     static func choose(_ obs: Observation, settings: Settings, layout: Layout) -> Analysis {
         func hold(_ why: String) -> Analysis { Analysis(observation: obs, action: nil, reason: why) }
         let policy = settings.basics
@@ -87,7 +92,7 @@ extension Detector {
         guard !rows.contains(where: { containsAny($0.text, policy.pauseWords) }) else {
             return hold("命中暂停词，等待手动选择")
         }
-        guard rows.allSatisfy({ $0.confidence >= layout.minConfidence && !clean($0.text).isEmpty }) else {
+        guard rows.allSatisfy({ $0.confidence >= layout.minConfidence && !optionKey($0.text).isEmpty }) else {
             return hold("选项文字置信度不足，等待手动选择")
         }
         guard !rows.isEmpty, rows.count == obs.markedOptions.count,
@@ -116,7 +121,8 @@ extension Detector {
         }
         guard let option = picked else { return hold("等待普通选项") }
         return Analysis(observation: obs,
-                        action: Suggestion(.choose, label: option.text, point: option.rect.middle, rect: option.rect),
+                        action: Suggestion(.choose, label: option.text, point: option.rect.middle, rect: option.rect,
+                                           identity: optionKey(option.text)),
                         reason: reason)
     }
 

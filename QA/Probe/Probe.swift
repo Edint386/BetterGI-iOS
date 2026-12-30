@@ -17,6 +17,7 @@ final class Probe: ObservableObject {
     @Published var label = "模拟器 · Poki 触屏联调"
     private let session = PhoneSession()
     private let basics = ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1"
+    private let choice = ProcessInfo.processInfo.environment["TOUCH_CHOICE_QA"] == "1"
     private let inner = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
     private var token = UIBackgroundTaskIdentifier.invalid
     private var started = false
@@ -38,9 +39,14 @@ final class Probe: ObservableObject {
                 startSession(settings)
                 return
             }
-            for role in [AnchorRole.world, .dialogue] {
-                let image = try SampleScene.image(role)
-                settings.anchors[role] = try TouchCore.Anchor(role: role, center: CGPoint(x: 123.0 / 1800, y: 72.0 / 840), image: image)
+            if choice {
+                settings.pickupEnabled = false
+                settings.choiceEnabled = true
+            } else {
+                for role in [AnchorRole.world, .dialogue] {
+                    let image = try SampleScene.image(role)
+                    settings.anchors[role] = try TouchCore.Anchor(role: role, center: CGPoint(x: 123.0 / 1800, y: 72.0 / 840), image: image)
+                }
             }
             if basics {
                 settings.pickupEnabled = false
@@ -82,7 +88,7 @@ final class Probe: ObservableObject {
         let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let line = "\(update.frames)/\(update.sent) " + label + " " + update.diagnostics + "\n"
         try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
-        if !inner && !basics && update.sent == 2 { session.cancel() }
+        if !choice && !inner && !basics && update.sent == 2 { session.cancel() }
         if !update.running, token != .invalid {
             UIApplication.shared.endBackgroundTask(token)
             token = .invalid

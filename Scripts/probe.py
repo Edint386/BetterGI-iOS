@@ -22,8 +22,12 @@ def main():
     parser.add_argument("--reuse-installed",action="store_true",help="核对测试应用二进制后复用专用模拟器中的相同构建")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--basics", action="store_true", help="八个基础操作、一次模拟显示中断和一个负例")
+    mode.add_argument("--choice", type=Path, help="仅模拟器，临时显示一张转动花瓶选项的原图，核对实际落点")
     mode.add_argument("--inner", type=Path, help="仅模拟器，临时载入同一组 2853×2007 横屏剧情图")
+    parser.add_argument("--moving", action="store_true", help="配合 --choice，加入 JPEG 压缩和逐帧小偏移")
     args = parser.parse_args()
+    if args.moving and not args.choice:
+        parser.error("--moving 需要 --choice")
     device = args.udid
     devices = json.loads(sim("list", "devices", "available", "-j"))["devices"]
     if not any(d["udid"] == device and d["state"] == "Booted" for group in devices.values() for d in group):
@@ -32,7 +36,7 @@ def main():
         path = args.products / (app + ".app")
         if args.reuse_installed:
             previous = Path(sim("get_app_container", device, bundle, "app"))
-            if (path / app).read_bytes() != (previous / app).read_bytes():
+            if any((path / item).read_bytes() != (previous / item).read_bytes() for item in (app, "Info.plist")):
                 raise SystemExit("模拟器中已有其他版本，请去掉 --reuse-installed 后重新安装")
         else:
             sim("install", device, str(path))
@@ -46,6 +50,8 @@ def main():
         for target in (PROBE, FIXTURE):
             subprocess.run(["xcrun", "simctl", "terminate", device, target],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if args.choice:
+            (events.parent / "choice.png").unlink(missing_ok=True)
         if args.inner:
             for n in (9419, 9420, 9421, 9423, 9424, 9432):
                 (events.parent / f"IMG_{n}.PNG").unlink(missing_ok=True)
@@ -69,6 +75,11 @@ def basic_receipt(lines, text):
 
 def check_taps(args, device, probe, events):
     launch_env = dict(os.environ)
+    if args.choice:
+        launch_env["SIMCTL_CHILD_TOUCH_CHOICE_QA"] = "1"
+        if args.moving:
+            launch_env["SIMCTL_CHILD_TOUCH_MOVING_QA"] = "1"
+        shutil.copyfile(args.choice, events.parent / "choice.png")
     if args.basics:
         launch_env["SIMCTL_CHILD_TOUCH_BASIC_QA"] = "1"
     if args.inner:
@@ -97,7 +108,19 @@ def check_taps(args, device, probe, events):
             lines = events.read_text().strip().splitlines()
             if any("miss" in line for line in lines):
                 raise SystemExit("点位偏移 " + str(lines))
-            if args.basics:
+            if args.choice:
+                if len(lines) > 1:
+                    raise SystemExit("单条选项不应重复点击")
+                if lines and lines[0].startswith("1 hit ") and "/1 已发送 · 选择对白" in text:
+                    checked = {s.split("/")[0] for s in text.splitlines() if "/1 等待剧情画面" in s and "截图 " in s}
+                    if len(checked) >= 2:
+                        if args.moving:
+                            actions = [s for s in text.splitlines() if "复核选择对白目标" in s or "已发送 · 选择对白" in s]
+                            if len(actions) < 2 or any("复用 false" not in s for s in actions[-2:]):
+                                raise SystemExit("命中选项，但未验证连续两次独立识别")
+                        print("接收端记录", lines)
+                        return
+            elif args.basics:
                 if len(lines) > 8:
                     raise SystemExit("负例发生额外点击")
                 if basic_receipt(lines, text):
@@ -121,7 +144,8 @@ def check_taps(args, device, probe, events):
                 if len(actual) == 2 and actual[0].startswith("1 hit ") and actual[1].startswith("2 hit "):
                     return
                 raise SystemExit("接收方事件异常")
-        if any(word in text for word in ["已停止", "未建立", "不可用", "已结束", "等待切换到游戏超时"]):
+        if any(word in text for word in ["已停止", "自动停止", "未建立", "不可用", "已结束",
+                                         "等待切换到游戏超时", "秒内未恢复"]):
             break
         time.sleep(0.3)
     raise SystemExit("尚未验证本轮跨应用触控。请检查模拟器的开发者框架、运行权限及日志。")
