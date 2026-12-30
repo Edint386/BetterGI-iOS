@@ -4,7 +4,6 @@ import TouchCore
 struct PreferencesView: View {
     @EnvironmentObject var run: RunController
     @State private var instructions = false
-    @State private var newName = ""
     @State private var confirmDelete = false
 
     var body: some View {
@@ -22,20 +21,17 @@ struct PreferencesView: View {
                     Text("请选择实际使用的客户端，当前按中文界面识别。切换客户端会清空手动标记。系统可能提前结束后台任务，iOS 18–25 最多运行 20 秒。")
                 }
                 Section {
-                    NavigationLink {
-                        List {
-                            HStack {
-                                TextField("添加完整物品名", text: $newName).submitLabel(.done).onSubmit(addName)
-                                Button("添加", action: addName).disabled(newName.isEmpty)
-                            }
-                            ForEach(run.settings.allowedItems, id: \.self) { name in Text(name) }
-                                .onDelete { run.settings.allowedItems.remove(atOffsets: $0) }
-                            Button("恢复默认物品") { run.settings.allowedItems = Layout.standard.defaultItems }
-                        }
-                        .navigationTitle("拾取白名单")
-                        .toolbar { EditButton() }
-                    } label: { LabeledContent("拾取白名单", value: "\(run.settings.allowedItems.count) 种") }
+                    NavigationLink { BasicSettingsView() } label: {
+                        LabeledContent("常用功能", value: "已开 \(run.settings.basics.enabledTitles.count) 项")
+                    }
+                    NavigationLink { PickupSettingsView() } label: {
+                        LabeledContent("拾取名单", value: "\(run.settings.allowedItems.count) 种")
+                    }
+                    NavigationLink { StorySettingsView() } label: {
+                        LabeledContent("对白选择规则", value: run.settings.choiceEnabled ? run.settings.basics.choiceOrder.name : "手动")
+                    }
                     Toggle("使用 Duo 内外屏剧情预设", isOn: $run.settings.innerScreenPreset)
+                    Toggle("黑幕点击后继续", isOn: $run.settings.basics.intertitles)
                     Toggle("选择普通对白", isOn: $run.settings.choiceEnabled)
                 } header: { Text("识别规则") } footer: {
                     Text("只拾取名称完全匹配的物品。Duo 按眼睛图标判断剧情，选项优先。普通对白无需等待菱形出现。其他比例需用截图标定。出现敏感词或无法核对的选项时停下。")
@@ -57,13 +53,6 @@ struct PreferencesView: View {
         }
     }
 
-    private func addName() {
-        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty && !run.settings.allowedItems.contains(name) {
-            run.settings.allowedItems.insert(name, at: 0)
-        }
-        newName = ""
-    }
 }
 
 struct HelpView: View {
@@ -79,6 +68,10 @@ struct HelpView: View {
                     Text("使用开发签名安装。在 iPhone 上打开开发者模式，让 Xcode 准备好设备。iOS 必须允许 UI 自动化。若系统未提供开发者框架，只能使用截图预览。")
                     Text("选择「只观察」，等待本机文字识别加载并按系统提示操作。看到切换提示后再在 15 秒内切换到已进入游戏的横屏画面。确认建议合理后，再单独开启真实点击。")
                     Text("离开游戏、返回助手、锁屏或系统收回后台时间都会停止。无法确认一次触摸时不会重试。")
+                }
+                Section("常用功能") {
+                    Text("在首页打开「常用功能」。宝箱和调查共用大世界标记。快速传送只在手动选好的锚点详情页点击。邮件、纪行和派遣需要自己进入相应页面。")
+                    Text("显示方向或面板在截图中变化时，助手会丢弃画面。连续两张新画面稳定后恢复，超过 8 秒会停下。遇到此提示，先保持全屏横向，不要反复切换。")
                 }
                 Section("边界") {
                     Text("本工具只识别屏幕和点按。手机端不使用桌面 F 键提示。请勿在购买、提交物品等界面运行。第三方自动化可能导致账号处罚。")

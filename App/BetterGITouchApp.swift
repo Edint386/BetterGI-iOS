@@ -91,6 +91,11 @@ struct StatusCard: View {
                 metric("建议点击", state.proposed)
                 metric("已发触摸", state.sent)
             }
+            if state.displayPauses > 0 {
+                Text("画面重检 \(state.displayPauses) 次 · \(state.lastDisplayIssue)")
+                    .font(.caption).foregroundStyle(.white.opacity(0.92))
+                    .accessibilityIdentifier("displayPauses")
+            }
             if state.frames > 0 {
                 Text(state.timings)
                     .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.92))
@@ -124,7 +129,18 @@ struct HomeView: View {
     @Binding var tab: Int
     @State private var confirm = false
     @State private var instructions = false
-    private var disabled: Bool { !run.settings.pickupEnabled && !run.settings.dialogueEnabled }
+    private var disabled: Bool { !run.settings.hasActions }
+    private var confirmationText: String {
+        let options = run.settings.active(armed: true, duo: run.duoPreset).basics.enabledTitles
+        let extra = options.isEmpty ? "" : "本轮额外启用" + options.joined(separator: "、") + "。"
+        let skipped = run.unmarked.isEmpty ? "" : "暂停未标记的" + run.unmarked.map(\.title).joined(separator: "、") + "。"
+        return extra + skipped + "只在游戏全屏横向时点按，最多 \(run.settings.seconds) 秒。存在误触及账号处罚风险。返回助手可停止。"
+    }
+
+    private var summary: String {
+        let names = run.settings.basics.enabledTitles
+        return names.isEmpty ? "宝箱、调查、传送与奖励" : names.joined(separator: " · ")
+    }
 
     var body: some View {
         NavigationStack {
@@ -137,24 +153,39 @@ struct HomeView: View {
                                    enabled: $run.settings.pickupEnabled)
                         Divider()
                         FeatureRow(icon: "text.bubble", title: "推进剧情",
-                                   detail: (run.duoPreset ? "Duo 预设 · " : "") + (run.settings.choiceEnabled ? "优先最下方普通对白" : "遇到选项时停下"),
+                                   detail: (run.duoPreset ? "Duo 预设 · " : "") + (run.settings.choiceEnabled ? run.settings.basics.choiceOrder.name : "遇到选项时停下"),
                                    enabled: $run.settings.dialogueEnabled)
                     }
                     .modifier(CardStyle()).disabled(run.state.running)
-                    Button { tab = 1 } label: {
+                    NavigationLink {
+                        BasicSettingsView()
+                    } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: run.unmarked.isEmpty ? "checkmark.seal.fill" : "scope")
+                            Image(systemName: "square.grid.2x2.fill")
                                 .font(.title3).foregroundStyle(Color.jade)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("截图标定").font(.headline)
-                                Text(run.unmarked.isEmpty ? "查看图标和预览落点" : "待标记 · " + run.unmarked.map(\.title).joined(separator: "、"))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text("常用功能").font(.headline)
+                                Text(summary).font(.caption).foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()
+                            if !run.settings.basics.enabledTitles.isEmpty {
+                                Text("\(run.settings.basics.enabledTitles.count)")
+                                    .font(.subheadline.bold()).foregroundStyle(Color.jade)
+                                    .padding(.horizontal, 9).padding(.vertical, 4)
+                                    .background(Color.jade.opacity(0.1), in: Capsule())
+                            }
                             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
                         }
                         .modifier(CardStyle())
                     }.buttonStyle(.plain).disabled(run.state.running)
+                        .accessibilityIdentifier("basicSettings")
+                    if !run.unmarked.isEmpty && !run.state.running {
+                        Button { tab = 1 } label: {
+                            Label("待标记 · " + run.unmarked.map(\.title).joined(separator: "、"), systemImage: "scope")
+                                .font(.footnote.weight(.medium))
+                        }
+                    }
                     if run.state.running {
                         Button(role: .destructive) { run.stop() } label: {
                             Label("停止运行", systemImage: "stop.fill").frame(maxWidth: .infinity)
@@ -173,7 +204,7 @@ struct HomeView: View {
                             .accessibilityIdentifier("startTouch")
                         }
                         .controlSize(.large).disabled(disabled)
-                        Text("只观察不会点按。开始点击后，未标定的功能会暂停。")
+                        Text("只观察不会点按。开始点击后，未标定的功能会暂停。页面功能需手动打开对应页面。")
                             .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     if !run.recent.isEmpty {
@@ -197,7 +228,7 @@ struct HomeView: View {
                 Button("确认开始") { run.start(armed: true) }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text((run.unmarked.isEmpty ? "" : "本轮暂停未标定的" + run.unmarked.map(\.title).joined(separator: "、") + "。") + "切换到原神后，只在游戏横屏界面操作，最多 \(run.settings.seconds) 秒。第三方自动化存在误触及账号处罚风险。返回助手可停止。")
+                Text(confirmationText)
             }
         }
     }

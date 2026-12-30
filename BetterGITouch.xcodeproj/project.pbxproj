@@ -17,6 +17,7 @@
 		3533FD1CB5C72F3A304D9ABE /* RecoveredNative.m in Sources */ = {isa = PBXBuildFile; fileRef = 1D23D7F6E948B692ED37A034 /* RecoveredNative.m */; };
 		3A37C50D00461A131C02C4B7 /* CalibrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97383F2138AD5AC587F241F8 /* CalibrationView.swift */; };
 		3AF10F20F3A9BDAB25BE3894 /* TouchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DACE6CBB138F038FF37356 /* TouchUITests.swift */; };
+		3D3EBC99F2E47ACCD9C9495E /* BasicSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AF894D73722DB9BED2A241 /* BasicSettingsView.swift */; };
 		491F90571C432CF9BD8DD01B /* RecoveredNative.m in Sources */ = {isa = PBXBuildFile; fileRef = 1D23D7F6E948B692ED37A034 /* RecoveredNative.m */; };
 		4D511AD67E72428407C289B4 /* TouchCore in Frameworks */ = {isa = PBXBuildFile; productRef = 813A6D1A59D65F3A57FB0D78 /* TouchCore */; };
 		5A13FCD1DCA4B2011D7556D4 /* PhoneSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A839AE30AB6555835825FB /* PhoneSession.swift */; };
@@ -32,6 +33,7 @@
 		C1874A304AE6A25476B498E4 /* BackgroundTasks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FD180CCAE40A91766692A7E6 /* BackgroundTasks.framework */; };
 		E61B58709F51AE464E16DC5F /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D183E60832E43E7754E8972 /* PreferencesView.swift */; };
 		E8863DAF79F68D64CF64E292 /* BetterGITouchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2774726091A00AEE42B37E /* BetterGITouchApp.swift */; };
+		F04AE7D22B842F1D004741C4 /* BasicScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA516C66DD53F0A07B24DA1 /* BasicScreens.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,6 +55,8 @@
 		39DACE6CBB138F038FF37356 /* TouchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchUITests.swift; sourceTree = "<group>"; };
 		602AFEF63A436E746D67C838 /* RecoveredNative.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RecoveredNative.h; sourceTree = "<group>"; };
 		747245D98BFA5C47410194BA /* RunController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunController.swift; sourceTree = "<group>"; };
+		7BA516C66DD53F0A07B24DA1 /* BasicScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicScreens.swift; sourceTree = "<group>"; };
+		82AF894D73722DB9BED2A241 /* BasicSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicSettingsView.swift; sourceTree = "<group>"; };
 		8A2774726091A00AEE42B37E /* BetterGITouchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetterGITouchApp.swift; sourceTree = "<group>"; };
 		920009048E9B57A2B88882C4 /* InProcess.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InProcess.h; sourceTree = "<group>"; };
 		96EE20524DE36E888DA8CDA7 /* Fixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixture.swift; sourceTree = "<group>"; };
@@ -145,6 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				9F2E2B99CC0644A9745085F7 /* Assets.xcassets */,
+				82AF894D73722DB9BED2A241 /* BasicSettingsView.swift */,
 				8A2774726091A00AEE42B37E /* BetterGITouchApp.swift */,
 				97383F2138AD5AC587F241F8 /* CalibrationView.swift */,
 				F4A839AE30AB6555835825FB /* PhoneSession.swift */,
@@ -172,6 +177,7 @@
 		CCF154D1220EED719AFD28DF /* Fixture */ = {
 			isa = PBXGroup;
 			children = (
+				7BA516C66DD53F0A07B24DA1 /* BasicScreens.swift */,
 				96EE20524DE36E888DA8CDA7 /* Fixture.swift */,
 			);
 			path = Fixture;
@@ -378,6 +384,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F04AE7D22B842F1D004741C4 /* BasicScreens.swift in Sources */,
 				75CF53BFE91946B68D383582 /* Fixture.swift in Sources */,
 				1264D7ED6CDEB612F0E04128 /* SampleScene.swift in Sources */,
 			);
@@ -387,6 +394,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3D3EBC99F2E47ACCD9C9495E /* BasicSettingsView.swift in Sources */,
 				E8863DAF79F68D64CF64E292 /* BetterGITouchApp.swift in Sources */,
 				3A37C50D00461A131C02C4B7 /* CalibrationView.swift in Sources */,
 				779D608A1542D65E461F89AE /* InProcess.m in Sources */,
@@ -533,7 +541,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -548,7 +556,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -615,7 +623,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -636,7 +644,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.1.1;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

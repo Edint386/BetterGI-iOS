@@ -20,8 +20,9 @@ public struct Layout: Decodable, Sendable {
     public var pickup, dialogueHeader, dialogueText, optionList, advance: [Double]
     public var anchorHeight, anchorThreshold, minConfidence: Double
     public var stableFrames, maxTapsPerTarget: Int
-    public var maxAge, maxFrameGap, pickupCooldown, advanceCooldown, optionCooldown: Double
+    public var maxAge, maxFrameGap, pickupCooldown, advanceCooldown, intertitleCooldown, optionCooldown: Double
     public var sensitiveTerms, playbackTerms, defaultItems: [String]
+    public var chestNames, excludedInteractions, commonMaterials: [String]
 
     public static let standard: Layout = {
         let url = Bundle.module.url(forResource: "TouchLayout", withExtension: "json")!
@@ -92,6 +93,13 @@ public struct Settings: Codable, Sendable {
     public var allowedItems = Layout.standard.defaultItems
     public var anchors: [AnchorRole: Anchor] = [:]
     public var seconds = 60
+
+    // 0.1.x 存档没有这个可选键。升级后保留原有开关、标记和白名单。
+    private var additional: BasicOptions?
+    public var basics: BasicOptions {
+        get { additional ?? BasicOptions() }
+        set { additional = newValue }
+    }
 
     /// 分支文字往往很小。开启选择时保留完整内屏行，不降低 OCR 置信度门槛。
     public var livePixelLimit: Int { dialogueEnabled && choiceEnabled ? 3200 : 1600 }

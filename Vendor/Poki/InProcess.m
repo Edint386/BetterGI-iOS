@@ -2124,7 +2124,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 (companionTask && !refreshViewport && !self.isPokiSceneVisible) ||
                 ((single || request || selected || !CGRectIsNull(geometry.peer) || !CGRectIsNull(current.peer)) &&
                  (selected != self.selectedWorkspace || !sameDisplay))) {
-                if (code) *code = @"display_changed_during_screenshot";
+                if (code) *code = @"capture_geometry_changed";
                 return nil;
             }
             CGRect viewport = geometry.peer;
@@ -2183,7 +2183,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 @synchronized (self) {
                     if (targetRequest != _targetCaptureRequest || inputs != _inputs ||
                         geometry.orientationRevision != _targetRevision || !CGRectEqualToRect(viewport, _viewport)) {
-                        if (code) *code = @"display_changed_during_screenshot";
+                        if (code) *code = @"capture_viewport_changed";
                         return nil;
                     }
                     _capturedGeometry = geometry;
@@ -2192,12 +2192,12 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
             } else if (geometry.routesDisplay && [screen respondsToSelector:@selector(displayID)]) {
                 if (request) {
                     if (![self refreshDuoFullScreenGeometryForSession:session generation:generation error:code]) {
-                        if (code) *code = @"display_changed_during_screenshot";
+                        if (code) *code = @"capture_panel_unconfirmed";
                         return nil;
                     }
                     PKDisplayGeometry confirmed = self.displayGeometry;
                     if (!PKSameDuoFullPanel(geometry, confirmed, sceneRevBefore, self.sceneDisplayGeometry.orientationRevision)) {
-                        if (code) *code = @"display_changed_during_screenshot";
+                        if (code) *code = @"capture_panel_changed";
                         return nil;
                     }
                     geometry = confirmed;
@@ -2207,7 +2207,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                         (companionTask && (companionTask != _duoCompanionTask || inputs != _inputs ||
                          (!refreshViewport && [workspaceFront[@"companionGeneration"] unsignedLongLongValue] != _sessions.generation))) ||
                         (companion && (selected != _workspace || inputs != _inputs || selected.generation != _sessions.generation))) {
-                        if (code) *code = @"display_changed_during_screenshot";
+                        if (code) *code = @"capture_request_changed";
                         return nil;
                     }
                     _capturedGeometry = geometry;

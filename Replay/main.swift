@@ -26,6 +26,8 @@ if paths.first == "--make-inner" {
         .write(to: URL(fileURLWithPath: paths[3]), options: .atomic)
     exit(0)
 }
+let pagesOnly = paths.first == "--pages"
+if pagesOnly { paths.removeFirst() }
 let measureOnly = paths.first == "--measure"
 if measureOnly { paths.removeFirst() }
 let liveSize = ProcessInfo.processInfo.environment["LIVE_SIZE"] == "1"
@@ -45,6 +47,20 @@ guard !paths.isEmpty else {
 var settings = Settings()
 settings.choiceEnabled = ProcessInfo.processInfo.environment["CHOOSE"] == "1"
 settings.dialogueEnabled = ProcessInfo.processInfo.environment["PICK_ONLY"] != "1"
+if pagesOnly {
+    settings.dialogueEnabled = false
+    settings.pickupEnabled = false
+    settings.basics.teleport = true
+    settings.basics.mail = true
+    settings.basics.battlePass = true
+    settings.basics.expeditions = true
+    settings.basics.redispatch = true
+    settings.basics.dismissRewards = true
+}
+if ProcessInfo.processInfo.environment["WORLD_TOOLS"] == "1" {
+    settings.basics.chests = true
+    settings.basics.investigate = true
+}
 var failed = false
 var policy: SessionPolicy?
 var planned = 0
@@ -92,7 +108,9 @@ for (index, path) in paths.enumerated() {
         }
         print("\(url.lastPathComponent) \(ms)ms \(action) · \(decision)")
         if ProcessInfo.processInfo.environment["DETAIL"] == "1" {
-            for text in result.observation.items + result.observation.header + result.observation.dialogue + result.observation.options {
+            let o = result.observation
+            let groups = [o.items, o.header, o.dialogue, o.options, o.pageLabels, o.controls]
+            for text in groups.joined() {
                 print("  \(text.text) \(text.confidence) \(text.rect)")
             }
         }

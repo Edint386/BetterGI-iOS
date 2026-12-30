@@ -22,19 +22,40 @@ public struct Observation: Sendable {
     public var options: [Label] = []
     public var hasWorldAnchor = false
     public var hasDialogueAnchor = false
+    public var hasIntertitle = false
     public var markedOptions: [Label] = []
+    public var page: GamePage?
+    public var pageLabels: [Label] = []
+    public var controls: [Label] = []
 
     public init() {}
 }
 
 public enum ActionKind: String, Codable, Sendable {
-    case pickup, advance, choose
+    case pickup, advance, intertitle, choose, chest, investigate
+    case teleport, mail, battlePass, expedition, redispatch, dismissReward
+
+    var isPageAction: Bool {
+        switch self {
+        case .pickup, .advance, .intertitle, .choose, .chest, .investigate: false
+        default: true
+        }
+    }
 
     public var title: String {
         switch self {
         case .pickup: "拾取"
         case .advance: "推进剧情"
+        case .intertitle: "黑幕继续"
         case .choose: "选择对白"
+        case .chest: "开启宝箱"
+        case .investigate: "调查"
+        case .teleport: "快速传送"
+        case .mail: "领取邮件附件"
+        case .battlePass: "领取纪行奖励"
+        case .expedition: "领取派遣奖励"
+        case .redispatch: "再次派遣"
+        case .dismissReward: "收起奖励"
         }
     }
 }
@@ -81,13 +102,26 @@ public enum Detector {
     }
 
     /// Vision 归一化坐标以左下角为原点。这里一次性转成横屏截图内的左上角比例。
-    static func read(_ image: CGImage, in area: CGRect, vocabulary: [String] = []) throws -> [Label] {
+    static func read(_ image: CGImage, in area: CGRect, vocabulary: [String] = [],
+                     inverted: Bool = false) throws -> [Label] {
         let size = CGSize(width: image.width, height: image.height)
         let box = area.scaled(to: size).integral
         guard let section = image.cropping(to: box) else { throw TouchError.invalidImage }
         let scale = max(1, min(3, 1200 / CGFloat(image.height)))
         let input: CGImage
-        if scale > 1.1 {
+        if inverted {
+            let w = Int(box.width * 1.5), h = Int(box.height * 1.5)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+                  let bytes = ctx.data?.bindMemory(to: UInt8.self, capacity: w * h) else {
+                throw TouchError.invalidImage
+            }
+            ctx.interpolationQuality = .high
+            ctx.draw(section, in: CGRect(x: 0, y: 0, width: w, height: h))
+            for i in 0..<(w * h) { bytes[i] = 255 - bytes[i] }
+            guard let enhanced = ctx.makeImage() else { throw TouchError.invalidImage }
+            input = enhanced
+        } else if scale > 1.1 {
             let w = Int(box.width * scale), h = Int(box.height * scale)
             guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
@@ -118,28 +152,47 @@ public enum Detector {
         }.sorted { $0.rect.midY < $1.rect.midY }
     }
 
+    /// 在耗时的模板匹配、OCR 之前取得屏幕几何。读到跨屏的帧时不做任何内容识别。
+    public struct Capture {
+        fileprivate let source: CGImageSource
+        public let pixels: CGSize
+
+        public init(_ data: Data) throws {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let w = info[kCGImagePropertyPixelWidth] as? Int,
+                  let h = info[kCGImagePropertyPixelHeight] as? Int,
+                  w > 0, h > 0 else { throw TouchError.invalidImage }
+            let orientation = info[kCGImagePropertyOrientation] as? Int ?? 1
+            let rotated = (5...8).contains(orientation)
+            self.source = source
+            pixels = CGSize(width: rotated ? h : w, height: rotated ? w : h)
+        }
+    }
+
     /// 实时读屏只为普通对白生成小图。选项使用同一次采集的原始数据，不多等一帧。
-    public static func analyzeScreen(_ data: Data, settings: Settings, layout: Layout = .standard) throws
+    public static func analyzeScreen(_ data: Data, settings: Settings, layout: Layout = .standard, afterClaim: Bool = false) throws
         -> (analysis: Analysis, pixels: CGSize) {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw TouchError.invalidImage }
-        let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let extent = CGSize(width: info?[kCGImagePropertyPixelWidth] as? Int ?? 0,
-                            height: info?[kCGImagePropertyPixelHeight] as? Int ?? 0)
-        let compact = settings.innerScreenPreset && settings.dialogueEnabled && Layout.supportsDuoDialogue(extent)
-        let image = try thumbnail(source, maxPixels: compact ? 1138 : settings.livePixelLimit)
+        try analyzeScreen(Capture(data), settings: settings, layout: layout, afterClaim: afterClaim)
+    }
+
+    public static func analyzeScreen(_ capture: Capture, settings: Settings, layout: Layout = .standard,
+                                     afterClaim: Bool = false) throws -> (analysis: Analysis, pixels: CGSize) {
+        let compact = settings.innerScreenPreset && settings.dialogueEnabled && Layout.supportsDuoDialogue(capture.pixels)
+        let image = try thumbnail(capture.source, maxPixels: compact ? 569 : settings.livePixelLimit)
         let size = CGSize(width: image.width, height: image.height)
-        let result = try analyze(image, settings: settings, layout: layout) {
+        let result = try analyze(image, settings: settings, layout: layout, afterClaim: afterClaim) {
             guard compact else { return image }
-            return try thumbnail(source, maxPixels: settings.livePixelLimit)
+            return try thumbnail(capture.source, maxPixels: settings.livePixelLimit)
         }
         return (result, size)
     }
 
-    public static func analyze(_ image: CGImage, settings: Settings, layout: Layout = .standard) throws -> Analysis {
-        try analyze(image, settings: settings, layout: layout) { image }
+    public static func analyze(_ image: CGImage, settings: Settings, layout: Layout = .standard, afterClaim: Bool = false) throws -> Analysis {
+        try analyze(image, settings: settings, layout: layout, afterClaim: afterClaim) { image }
     }
 
-    private static func analyze(_ image: CGImage, settings: Settings, layout: Layout,
+    private static func analyze(_ image: CGImage, settings: Settings, layout: Layout, afterClaim: Bool,
                                 detailImage: () throws -> CGImage) throws -> Analysis {
         guard image.width > image.height else { throw TouchError.portrait }
         let gray = try GrayScreen(image)
@@ -150,11 +203,13 @@ public enum Detector {
             return try InnerScreen.profile.analyze(gray, offset: offset, settings: settings, layout: layout,
                                                    optionImage: detailImage)
         }
-        if let anchor = settings.anchors[.world], settings.pickupEnabled {
+        if settings.dialogueEnabled && settings.basics.intertitles,
+           let black = Intertitle.standard.inspect(gray) { return black }
+        if let anchor = settings.anchors[.world], settings.needsWorld, gray.supports(anchor) {
             observation.hasWorldAnchor = try gray.match(anchor, layout: layout)
         }
         if settings.dialogueEnabled && !observation.hasWorldAnchor {
-            if let anchor = settings.anchors[.dialogue] {
+            if let anchor = settings.anchors[.dialogue], gray.supports(anchor) {
                 observation.hasDialogueAnchor = try gray.match(anchor, layout: layout)
             } else if !inner {
                 observation.header = try read(image, in: layout.rect(layout.dialogueHeader), vocabulary: layout.playbackTerms)
@@ -166,7 +221,7 @@ public enum Detector {
                 if observation.options.isEmpty {
                     observation.dialogue = try read(detail, in: layout.rect(layout.dialogueText))
                 }
-                if let marker = settings.anchors[.choice] {
+                if let marker = settings.anchors[.choice], gray.supports(marker) {
                     observation.markedOptions = try observation.options.filter { label in
                         guard label.rect.minX > marker.center.x,
                               label.rect.minX - marker.center.x < 0.09 else { return false }
@@ -175,9 +230,26 @@ public enum Detector {
                 }
             }
         }
-        if settings.pickupEnabled && !isDialogue(observation, layout)
+        if !isDialogue(observation, layout) && !observation.hasWorldAnchor && settings.basics.pageActions {
+            if let page = try PageActions.scan(gray, settings: settings, layout: layout, afterClaim: afterClaim, detailImage: detailImage) {
+                return PageActions.decide(page, settings: settings, layout: layout)
+            }
+        }
+        if settings.needsWorld && !isDialogue(observation, layout)
             && (settings.anchors[.world] == nil || observation.hasWorldAnchor) {
-            observation.items = try read(detailImage(), in: layout.rect(layout.pickup), vocabulary: settings.allowedItems)
+            var vocabulary = settings.pickupEnabled ? settings.allowedItems : []
+            if settings.basics.chests { vocabulary += layout.chestNames }
+            if settings.basics.investigate { vocabulary.append("调查") }
+            let detail = try detailImage()
+            let area = layout.rect(layout.pickup)
+            observation.items = try read(detail, in: area, vocabulary: vocabulary)
+            if settings.basics.worldActions,
+               observation.items.contains(where: { $0.confidence < layout.minConfidence }) {
+                // 反相灰度更利于细笔画。只重读原位置的低置信候选，结果仍须完整命中名称。
+                let interactions = layout.chestNames + ["调查"]
+                let alternate = try read(detail, in: area, vocabulary: interactions, inverted: true)
+                observation.items = refinedWorldLabels(observation.items, alternate: alternate, layout: layout)
+            }
         }
         return decide(observation, settings: settings, layout: layout)
     }
@@ -192,45 +264,18 @@ public enum Detector {
         func result(_ action: Suggestion?, _ reason: String) -> Analysis {
             Analysis(observation: obs, action: action, reason: reason)
         }
-        func sensitive(_ text: String) -> Bool { layout.sensitiveTerms.contains { text.contains($0) } }
+        if obs.page != nil { return PageActions.decide(obs, settings: settings, layout: layout) }
         if settings.dialogueEnabled && isDialogue(obs, layout) {
             guard !obs.hasWorldAnchor else { return result(nil, "画面标记冲突") }
-            if !obs.options.isEmpty {
-                guard settings.choiceEnabled else { return result(nil, "有剧情选项，等待手动选择") }
-                guard !obs.options.contains(where: { sensitive($0.text) }) else {
-                    return result(nil, "选项涉及确认或消耗，等待手动处理")
-                }
-                guard obs.options.allSatisfy({ $0.confidence >= layout.minConfidence }) else {
-                    return result(nil, "选项文字置信度不足，等待手动选择")
-                }
-                guard let option = obs.markedOptions.last,
-                      obs.options.allSatisfy({ obs.markedOptions.contains($0) }),
-                      layout.rect(layout.optionList).contains(option.rect.middle) else {
-                    return result(nil, "选项气泡未全部确认")
-                }
-                return result(Suggestion(.choose, label: option.text, point: option.rect.middle, rect: option.rect),
-                              "普通对白，选择最下方一项")
-            }
+            if !obs.options.isEmpty { return choose(obs, settings: settings, layout: layout) }
             guard let caption = obs.dialogue.first(where: {
                 $0.confidence >= layout.minConfidence && $0.text.count >= 2 && layout.rect(layout.dialogueText).contains($0.rect.middle)
             }) else { return result(nil, "等待剧情字幕") }
             return result(Suggestion(.advance, label: caption.text, point: layout.advancePoint, rect: caption.rect),
                           "已确认剧情控件和字幕")
         }
-        if settings.pickupEnabled {
-            if settings.anchors[.world] != nil && !obs.hasWorldAnchor { return result(nil, "等待大世界标记") }
-            let allowed = Set(settings.allowedItems.map(clean))
-            let hits = obs.items.filter {
-                let text = clean($0.text)
-                return allowed.contains(text) && !text.isEmpty && !sensitive(text) &&
-                    $0.confidence >= layout.minConfidence && layout.rect(layout.pickup).contains($0.rect.middle) &&
-                    (0.014...0.078).contains($0.rect.height)
-            }
-            if let item = hits.first {
-                return result(Suggestion(.pickup, label: item.text, point: item.rect.middle, rect: item.rect), "物品名称与白名单完全匹配")
-            }
-            return result(nil, obs.items.isEmpty ? "未找到拾取条或剧情" : "没有匹配的白名单物品")
-        }
+        if settings.needsWorld { return worldAction(obs, settings: settings, layout: layout) }
+        if settings.basics.pageActions { return result(nil, "等待已开启功能对应的页面") }
         return result(nil, "等待剧情画面")
     }
 }

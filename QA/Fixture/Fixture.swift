@@ -7,8 +7,9 @@ import TouchCore
 struct TouchFixture: App {
     @State private var step = 0
     @State private var previousTap: TimeInterval?
+    private let basics = ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1"
     private let isDialogue = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
-    private let frames = [9420, 9421, 9423, 9424, 9419]
+    private let frames = [9420, 9421, 9432, 9423, 9424, 9419]
 
     func screenshot() -> UIImage? {
         let url = URL.documentsDirectory.appendingPathComponent("IMG_\(frames[min(step, frames.count - 1)]).PNG")
@@ -18,7 +19,9 @@ struct TouchFixture: App {
         WindowGroup {
             GeometryReader { geo in
                 ZStack {
-                    if isDialogue {
+                    if basics {
+                        Image(uiImage: BasicScreens.image(step)).resizable()
+                    } else if isDialogue {
                         if let image = screenshot() {
                             Image(uiImage: image).resizable()
                                 .overlay(alignment: .bottomTrailing) {
@@ -37,8 +40,11 @@ struct TouchFixture: App {
                 .onTapGesture(coordinateSpace: .local) { point in
                     let x = point.x / geo.size.width, y = point.y / geo.size.height
                     let hit: Bool
-                    if isDialogue {
-                        hit = step < frames.count - 1 && (0.47...0.53).contains(x) && (0.91...0.97).contains(y)
+                    if basics {
+                        hit = BasicScreens.accepts(CGPoint(x: x, y: y), index: step)
+                    } else if isDialogue {
+                        let vertical = frames[min(step, frames.count - 1)] == 9432 ? 0.87...0.91 : 0.92...0.97
+                        hit = step < frames.count - 1 && (0.47...0.53).contains(x) && vertical.contains(y)
                     } else {
                         hit = step == 0 ? (0.59...0.726).contains(x) && (0.456...0.539).contains(y)
                                         : step == 1 && (0.35...0.56).contains(x) && (0.77...0.90).contains(y)

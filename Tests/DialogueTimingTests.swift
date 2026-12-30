@@ -24,7 +24,7 @@ final class DialogueTimingTests: XCTestCase {
         for (i, t) in [0.0, 0.15, 0.32, 0.41].enumerated() {
             if case .tap = policy.consider(lines[i], stamp: try stamp(t), now: t + 0.03) { taps.append(i) }
         }
-        XCTAssertEqual(taps, [0, 3])
+        XCTAssertEqual(taps, [0, 2])
     }
 
     func testAdvanceStillRequiresFreshFrameAndTarget() throws {

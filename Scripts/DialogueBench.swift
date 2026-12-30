@@ -121,3 +121,43 @@ func runChecks() throws {
     #endif
 }
 try runChecks()
+
+#if !LEGACY
+func checkBlackNarration() throws {
+    let file = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("IMG_9432.PNG")
+    guard FileManager.default.fileExists(atPath: file.path) else {
+        print("跳过黑幕回放 · 未提供 9432")
+        return
+    }
+    let original = try Data(contentsOf: file)
+    let image = try Detector.decode(original)
+    let width = image.width, height = image.height
+    func obscured(body: Bool, prompt: Bool) throws -> Data {
+        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.setFillColor(gray: 0, alpha: 1)
+        if body { ctx.fill(CGRect(x: 0, y: height/3, width: width, height: height/3)) }
+        if prompt { ctx.fill(CGRect(x: width/3, y: 0, width: width/3, height: height/5)) }
+        return try variation(ctx.makeImage()!, compression: 0.78)
+    }
+    let cases = [
+        ("original", original, true),
+        ("jpeg", try variation(image, compression: 0.45), true),
+        ("shift", try variation(image, shift: CGPoint(x: -9, y: 8)), true),
+        ("no-prompt", try obscured(body: false, prompt: true), false),
+        ("no-body", try obscured(body: true, prompt: false), false),
+        ("loading", try obscured(body: true, prompt: true), false)
+    ]
+    for (name, data, expected) in cases {
+        let result = try inspect(data, settings: settings)
+        let clicked = result.action?.kind == .intertitle
+        print("INTERTITLE", name, result.reason, clicked)
+        guard expected == clicked, expected || result.action == nil else { exit(1) }
+    }
+    var disabled = settings
+    disabled.basics.intertitles = false
+    guard try inspect(original, settings: disabled).action == nil else { exit(1) }
+}
+try checkBlackNarration()
+#endif

@@ -60,12 +60,12 @@ final class RunController: ObservableObject {
     }
 
     var canTap: Bool {
-        (settings.pickupEnabled && settings.anchors[.world] != nil) || dialogueReady
+        settings.worldReady || dialogueReady || settings.basics.pageActions
     }
 
     var unmarked: [AnchorRole] {
         var required = [AnchorRole]()
-        if settings.pickupEnabled { required.append(.world) }
+        if settings.needsWorld { required.append(.world) }
         if settings.dialogueEnabled && !duoPreset {
             required.append(.dialogue)
             if settings.choiceEnabled { required.append(.choice) }
@@ -74,15 +74,16 @@ final class RunController: ObservableObject {
     }
 
     func start(armed: Bool) {
-        guard !state.running, settings.pickupEnabled || settings.dialogueEnabled,
+        guard !state.running, settings.hasActions,
               !armed || canTap else { return }
         self.armed = armed
         recent.removeAll()
         wasInBackground = false
         requestID = UUID()
         let id = requestID
-        let needsText = (settings.pickupEnabled && (!armed || settings.anchors[.world] != nil))
-            || (settings.dialogueEnabled && (!duoPreset || settings.choiceEnabled))
+        let current = settings.active(armed: armed, duo: duoPreset)
+        let needsText = current.needsWorld || current.basics.pageActions
+            || (current.dialogueEnabled && (!duoPreset || current.choiceEnabled))
         if needsText && !warmed {
             state = SessionUpdate(status: "正在加载本机文字识别，请先留在助手页面")
             Task { [weak self] in
@@ -140,12 +141,7 @@ final class RunController: ObservableObject {
         self.duration = duration
         let worker = PhoneSession()
         session = worker
-        var current = settings
-        if armed {
-            current.pickupEnabled = settings.pickupEnabled && settings.anchors[.world] != nil
-            current.dialogueEnabled = dialogueReady
-            current.choiceEnabled = settings.choiceEnabled && (duoPreset || settings.anchors[.choice] != nil)
-        }
+        let current = settings.active(armed: armed, duo: duoPreset)
         worker.start(settings: current, armed: armed, seconds: duration) { [weak self, weak worker] update in
             Task { @MainActor in
                 guard let self, let worker, self.session === worker else { return }

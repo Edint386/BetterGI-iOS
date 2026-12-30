@@ -59,8 +59,12 @@ struct GrayScreen {
         return values.map { ($0 - avg) / energy }
     }
 
+    func supports(_ anchor: Anchor) -> Bool {
+        abs(Double(width) / Double(height) / anchor.aspect - 1) < 0.02
+    }
+
     func match(_ anchor: Anchor, layout: Layout, near: Double? = nil) throws -> Bool {
-        guard abs(Double(width) / Double(height) / anchor.aspect - 1) < 0.02 else {
+        guard supports(anchor) else {
             throw TouchError.unsupportedAspect
         }
         // 同一台设备固定控件只在小范围内偏移。选项在竖直方向另行搜索。
@@ -88,18 +92,19 @@ extension GrayScreen {
         bestMatch(pattern, x: x, y: y, tolerance: tolerance).score
     }
 
-    func bestMatch(_ pattern: [UInt8], x: Int, y: Int, tolerance: Int) -> (score: Float, x: Int, y: Int) {
-        let edge = Int(Double(pattern.count).squareRoot())
+    func bestMatch(_ pattern: [UInt8], x: Int, y: Int, tolerance: Int, columns: Int? = nil) -> (score: Float, x: Int, y: Int) {
+        let edge = columns ?? Int(Double(pattern.count).squareRoot())
+        let rows = pattern.count / edge
         let n = Float(pattern.count)
         let avg = pattern.reduce(Float(0)) { $0 + Float($1) } / n
         let centered = pattern.map { Float($0) - avg }
         let templateNorm = centered.reduce(Float(0)) { $0 + $1 * $1 }
         var best: (score: Float, x: Int, y: Int) = (-1, x, y)
-        for top in (y - edge / 2 - tolerance)...(y - edge / 2 + tolerance) {
+        for top in (y - rows / 2 - tolerance)...(y - rows / 2 + tolerance) {
             for left in (x - edge / 2 - tolerance)...(x - edge / 2 + tolerance) {
-                guard top >= 0, left >= 0, top + edge <= height, left + edge <= width else { continue }
+                guard top >= 0, left >= 0, top + rows <= height, left + edge <= width else { continue }
                 var sum: Float = 0, sum2: Float = 0, dot: Float = 0
-                for row in 0..<edge {
+                for row in 0..<rows {
                     for col in 0..<edge {
                         let pixel = Float(data[(top + row) * width + left + col])
                         sum += pixel
@@ -110,7 +115,7 @@ extension GrayScreen {
                 let norm = sum2 - sum * sum / n
                 if norm > 64 * n {
                     let score = dot / (templateNorm * norm).squareRoot()
-                    if score > best.score { best = (score, left + edge / 2, top + edge / 2) }
+                    if score > best.score { best = (score, left + edge / 2, top + rows / 2) }
                 }
             }
         }
@@ -155,5 +160,24 @@ extension GrayScreen {
             }
         }
         return rows
+    }
+}
+
+extension GrayScreen {
+    /// 先用局部对比度排除没有字形的区域。白底深字与深底白字都保留。
+    func hasEdges(in area: CGRect) -> Bool {
+        let rect = area.scaled(to: CGSize(width: width, height: height)).integral
+        var edges = 0
+        for y in max(1, Int(rect.minY))..<min(height-1, Int(rect.maxY)) {
+            for x in max(1, Int(rect.minX))..<min(width-1, Int(rect.maxX)) {
+                let i = y * width + x
+                if abs(Int(data[i-1]) - Int(data[i+1])) > 38 ||
+                    abs(Int(data[i-width]) - Int(data[i+width])) > 38 {
+                    edges += 1
+                    if edges >= 16 { return true }
+                }
+            }
+        }
+        return false
     }
 }

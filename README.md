@@ -1,34 +1,47 @@
 # 触屏助手 · BetterGI Touch
 
-当前版为 0.1.1（构建 2）。独立的 iPhone 原型，目标为 iOS 18 及以上的中文触屏界面。用 SwiftUI、Vision 和 Poki 的本地控制组件工作，不需要模型账号、推理服务、剪贴板、照片库全量访问或桌面端 Python 进程。首次使用建议先在「标定」页导入真实横屏截图。
+当前版为 0.2.0（构建 3）。这是独立的 iPhone 原型，目标为 iOS 18 及以上的中文触屏界面。用 SwiftUI、Vision 和 Poki 的本地控制组件工作，不需要模型账号、推理服务、剪贴板、照片库全量访问或桌面端 Python 进程。首次使用建议先在「标定」页导入真实横屏截图。
 
-[实测结果](docs/VERIFICATION.md) · [助手首页](docs/screens/duo-home.png) · [拾取预览](docs/screens/duo-pickup.png) · [剧情预览](docs/screens/duo-dialogue.png) · [分支暂停](docs/screens/duo-branch.png)
-
-## 现在可以做什么
-
-| 目标 | 识别依据 | 触摸规则 |
-|---|---|---|
-| 拾取 | 左上角大世界图标与中右侧物品文字，要求白名单全名匹配 | 点物品名字框中心。默认物品可在设置中增删。没有 F 键。 |
-| 普通剧情 | Duo 内外屏通过左上角眼睛图标判断，先排查分支，空白过渡帧停下。其他比例使用手动标记和 Vision | 普通对白首帧有效即可在宽度 50%、高度 94.3% 处推进，最短间隔 400 毫秒。不等待底部菱形。 |
-| 剧情分支 | 优先锁定气泡图案，识别同一行文字 | 默认停下。开启「选择普通对白」后，普通分支选最下方，遇到敏感词、标记或文字不完整时停下。 |
-| 安全停止 | 目标应用标识、锁屏状态、会话代次、横屏方向、截图与逻辑点比例、画面年龄 | 拾取和分支连续复核两帧。重复目标有限次。切离游戏、回到助手或触摸结果不明时停止。 |
-
-运行时先对已匹配的 Duo 画面生成最长边 1138 像素的图。选项开启并检测到气泡后，才从同一帧读取高清文字。
-
-每轮的计数分别表示处理过的截图、建议动作和系统确认派发的触摸。物品实际入包和剧情实际推进还需在游戏中核对。防误触规则不能排除所有误判。使用第三方自动化可能导致账号处罚。
+[验证记录](docs/VERIFICATION.md) · [首页](docs/screens/020-home.png) · [常用功能](docs/screens/020-features.png) · [再派遣开关](docs/screens/020-expedition.png) · [拾取预览](docs/screens/020-pickup.png) · [剧情预览](docs/screens/020-dialogue.png) · [分支暂停](docs/screens/020-branch.png)
 
 ## 使用步骤
 
-1. 打开 [BetterGITouch.xcodeproj](BetterGITouch.xcodeproj)，选择 **BetterGITouch** scheme。使用自己的开发者签名和可用 Bundle ID 安装。只需要运行本地算法时也可以使用模拟器。
-2. 在「设置」选择实际游戏客户端。国服本地、云·原神、国际服本地和国际云版分别绑定独立的应用标识。不操作其他 App。云游戏可能压缩画面、改变按键比例或显示额外浮层，需要按自己的客户端复测。
-3. 在「标定」导入一张完整的横屏游戏截图。可先用「载入示例」演练。点击橙色虚线内稳定的图标，参考放大视图，保存小块灰度特征。示例不会保存为正式标记。导入整图和实时屏幕留在本次处理内存中。
-4. 打开「使用 Duo 内外屏剧情预设」。2853×2007 和 2034×1398 两种比例自动匹配「自动」和「播放中」位置。只有普通对白时，可直接关闭拾取和选择普通对白。其他比例请标记剧情中的隐藏界面图标，选择分支时还要标记气泡。大世界请点左上角固定菜单图标，避免选到地图或角色。改变窗口、缩放、开合形态或服务端客户端后应重新检查。
-5. 保持原神已经进入游戏。点「只观察」。首次加载文字识别时留在助手页面，按系统提示允许自动化。看到切换提示后，在 15 秒内切换到游戏。回到助手核对本轮记录。返回助手会自动终止本轮。首页保留本轮的平均读屏、识别、触摸回执耗时及丢弃的过期帧数。读屏耗时包含前台检查。
-6. 确认预览位置正确后，再按「开始点击」并确认。只在游戏横屏且匹配标记时操作。尚未完成标定的功能在本轮暂停。关闭拾取可只跑剧情。关闭普通对白选择可在分支处手动决定。不要在充值、抽取、商店或提交物品页面运行。
+1. 首先在「设置」匹配实际客户端。国服、云·原神、国际服和国际云版使用各自的应用标识，当前规则按中文界面识别。
+2. **只跑剧情**时打开「推进剧情」和「使用 Duo 内外屏剧情预设」，可以关掉拾取。剧情默认包含黑幕旁白。若想手动处理黑幕，关闭「黑幕点击后继续」。
+3. 在「常用功能」里按需打开宝箱、调查、传送或奖励功能，初次升级这些开关均关闭。普通对白选择规则和拾取名单也可在这里调整。修改后会自动保存在本机。
+4. 拾取、宝箱和调查共用大世界标记。在「标定」导入完整的触屏截图，点左上角的固定菜单图标并保存，避开小地图。没有标记时，这些功能只提供观察建议。页面功能不要求手动标记。
+5. 打开游戏，进入要操作的页面。切回助手选「只观察」，首次文字识别加载时留在助手页。收到切换提示后，在 15 秒内切回全屏横向游戏。返回助手会停止并显示本轮记录。
+6. 核对预览后再选「开始点击」并确认。即使接收到了系统触摸回执，也请在游戏里核实领奖和派遣结果。第三方自动化存在误操作和账号处罚风险。
+
+## 如何判断与点击
+
+| 功能 | 触发条件 | 处理方式 |
+|---|---|---|
+| 普通对白 | Duo 左上角眼睛、字幕首批笔画可见且没有分支 | 首帧即可推进，最短间隔 200 ms，不等待底部菱形或整句 OCR |
+| 黑幕旁白 | 中间三分之一主要为黑色、有中央亮字，且底部有“点击后继续”字形 | 点继续文字，黑幕之间至少 1.2 秒。纯黑和加载页不点 |
+| 对白选项 | 识别到气泡与清晰文字，开启「选择普通对白」 | 最上方、最下方、只选唯一项或只选优先词。暂停词、敏感词和歧义优先阻止操作 |
+| 普通物品 | 大世界标记、完整名称命中白名单 | 从上到下点第一件符合条件的物品，再重新观察。可追加常用材料，不拾取名单优先 |
+| 宝箱和调查 | 大世界标记、宝箱名称或单独的“调查” | 两个独立开关。不把开启挑战、地脉之花、提交物品当作普通拾取 |
+| 快速传送 | 手动选择目标后的锚点或七天神像详情页，右下角唯一“传送”按钮 | 仅点确认传送，不选重叠列表，不拖动地图 |
+| 邮件和纪行 | 手动进入相应页面，核对标题和下方“全部领取”或“一键领取” | 只点已识别的按钮，不删除邮件、不付费、不代选奖励 |
+| 探索派遣 | 自行进入探索派遣页，左下有“全部领取”或“一键领取” | 可选“领取后再次派遣”，不进入任务、不自行选择角色 |
+| 收起领取结果 | 本轮已经发出领取操作，检测到奖励标题和明确的空白继续提示 | 领取后 12 秒内有效。再派遣同样需要本轮已确认的派遣领取记录 |
+
+页面、拾取和分支都需要两帧相符。保护范围包括客户端、锁屏状态、方向、面板、画面年龄及同一目标的重复次数。截图期间系统暂时无法确认显示区域时，会丢弃旧画面并暂停点按。只有连续两张新的全屏横向截图布局一致，才重新识别。8 秒内未恢复则停止。切离游戏、锁屏、会话变化或触摸结果不明确会停止，不重发结果未知的触摸。
+
+Duo 先用最长边 569 像素的小图做快速判断，只在需要文字时从同一帧取高分辨率内容。普通对白和黑幕不读整句文字。截图预览与实机触控落点按屏幕比例换算。其它比例可在标定页保存剧情和气泡标记。切换客户端后重新核对。首页会显示读屏、识别、触摸回执耗时和被丢弃的过期帧数。
+
+## 为什么原来碰到黑幕会停下
+
+直接对照了 [BetterGI 上游的 200 ms 节流](https://github.com/babalae/better-genshin-impact/blob/abb0be2b72bcf02e14e561c3ba67a210393ada0a/BetterGenshinImpact/GameTask/AutoSkip/AutoSkipTrigger.cs#L287-L326)、[对话推进](https://github.com/babalae/better-genshin-impact/blob/abb0be2b72bcf02e14e561c3ba67a210393ada0a/BetterGenshinImpact/GameTask/AutoSkip/AutoSkipTrigger.cs#L390-L445)和[独立黑屏判定](https://github.com/babalae/better-genshin-impact/blob/abb0be2b72bcf02e14e561c3ba67a210393ada0a/BetterGenshinImpact/GameTask/AutoSkip/AutoSkipTrigger.cs#L478-L504)。这是 Windows 源码的触发条件，设备上的截图、后台调度和触摸都要额外耗时。
+
+黑幕中没有左上角眼睛图标。上游在画面中间三分之一统计纯黑像素，50% ≤ 比例 < 98.999% 时才有资格发出鼠标操作。手机端考虑 JPEG 压缩因素，将灰度不超过 12 计为暗色，并且要求中央的白字与底部的继续提示同时成立。不会把纯黑画面、普通加载页或缺少继续提示的暗场当作可点击黑幕。相同目标保留重复次数限制。
+
+[点击后继续的特征](Core/Resources/Intertitle.json)仅保存 46×12 灰度字形和定位参数。其来源为本机提供的 9432 截图。用户完整图片、UID 和系统通知不随包分发。
 
 ## Poki 可行性
 
-核对了 [JosssphZhou/poki](https://github.com/JosssphZhou/poki/tree/4c3b0142964e7cf15f2a33d5f116831b3b387bfc) 的原生控制路径、Swift 包装、iPhone 指南和构建配置。手机应用内无法仅靠 SwiftUI 公开接口点按其他 App。Poki 的本地实现依赖系统开发者框架及用户授权的 UI 自动化会话。它可以取得截图、前台标识、屏幕几何和一次触摸的回执，适合低频的拾取与剧情点击。短时原型具备工程可行性。设备安装、开发者服务可用性、后台执行时间和实际游戏接受度仍需逐台确认。
+核对了 [JosssphZhou/poki](https://github.com/JosssphZhou/poki/tree/4c3b0142964e7cf15f2a33d5f116831b3b387bfc) 的原生控制路径、Swift 包装、iPhone 指南和构建配置。手机应用内无法仅靠 SwiftUI 公开接口点按其他 App。Poki 的本地实现依赖系统开发者框架及用户授权的 UI 自动化会话。它可以取得截图、前台标识、屏幕几何和一次触摸的回执，适合低频的拾取与剧情点击。短时原型具备工程可行性。开发者服务、后台时间与实际游戏响应仍需逐台确认。
 
 - [原生会话](https://github.com/JosssphZhou/poki/blob/4c3b0142964e7cf15f2a33d5f116831b3b387bfc/native/ios-app/Poki/Native/InProcess.h) 的 `prepare` 可能由系统请求授权。助手不会询问或记录密码，不尝试解锁设备。
 - [框架加载](https://github.com/JosssphZhou/poki/blob/4c3b0142964e7cf15f2a33d5f116831b3b387bfc/native/ios-app/Poki/Native/RecoveredNative.m) 需要设备上的 Developer Disk Image 可用。请在 iPhone 开启开发者模式，在 Xcode 的设备窗口完成信任和设备准备。若 iOS 提供「开发者 → 启用 UI 自动化」，需要允许。非公开接口可能随 iOS 版本改变。
@@ -53,13 +66,14 @@ bash Scripts/package.sh
 
 ### 真实样本
 
-本机六张样本为 2853×2007 的触屏截图，完整截图不入库。内置资源 [InnerScreen.json](Core/Resources/InnerScreen.json) 只含两个 12×12 和两个 16×16 的灰度控件块及相对布局。可用同一处理链重新测量。
+本机七张样本为 2853×2007 的触屏截图，完整截图不入库。内置资源 [InnerScreen.json](Core/Resources/InnerScreen.json) 只含两个 12×12 和两个 16×16 的灰度控件块及相对布局。可用同一处理链重新测量。
 
 ```bash
 swift run touch-replay --measure /path/to/IMG_9419.PNG
 swift run touch-replay --make-inner /path/to/IMG_9420.PNG /path/to/IMG_9419.PNG /tmp/InnerScreen.json
 python3 Scripts/check_screens.py --inner /path/to/inner-screenshots
 bash Scripts/benchmark_dialogue.sh /path/to/inner-screenshots
+python3 Scripts/check_screens.py --teleport /path/to/probe-core/tests/fixtures/teleport
 ```
 
 | 原图 | 预期行为 |
@@ -68,14 +82,15 @@ bash Scripts/benchmark_dialogue.sh /path/to/inner-screenshots
 | IMG_9420、9421 | 同一句台词在「播放中」与「自动」状态下均应能识别。 |
 | IMG_9422 | 字幕消失，等待下一帧。 |
 | IMG_9423、9424 | 不同画面背景，均为普通对白。 |
+| IMG_9432 | 黑幕旁白，在底部“点击后继续”处触摸。 |
 
-离线工具显示的是当前处理图的像素位置，点击按相对位置映射到实际面板。内屏原图普通对白的建议落点约为 (1426, 1892)，按实际屏幕比例转换。9419、9420 用于生成特征，其余四张用作同一组场景的额外检查。这不是独立大样本准确率评估。
+离线工具显示的是当前处理图的像素位置，点击按相对位置映射到实际面板。内屏原图普通对白的建议落点约为 (1426, 1892)，黑幕约为 (1426, 1796)。9419、9420、9432 用于生成特征，其余四张用作同一组场景的额外检查。这不是独立大样本准确率评估。
 
 触屏拾取另用 [IannTao/Paimon 的公开 Android 测试帧](https://github.com/IannTao/Paimon/tree/a283ce4d54c93b4e5f36770c7a1ce4e3b8d122b4/probe-core/tests/fixtures/pickup) 做过本地回放。没有复制其实现或把图片随 App 分发。用 `python3 Scripts/check_screens.py --pickup /path/to/pickup` 可重复检查。连续帧回放按文件名中的原始时间评估冷却策略，不含设备读屏、推理耗时或真实点击。
 
 ### 隔离模拟器
 
-`TouchUITests` 驱动助手内三个原创示例，检查未标定时的禁用状态、普通拾取、剧情推进和分支停下。另有 `TouchProbe` 与 `TouchFixture`，只构建到模拟器。默认场景要求接收方收到两次实际点按。Duo 剧情场景要求点中四次，进入分支后连续两帧没有多点。工具只认专用测试应用的固定 Bundle ID。
+`TouchUITests` 驱动助手内三个原创示例，检查未标定时的禁用状态、普通拾取、剧情推进和分支停下。另有 `TouchProbe` 与 `TouchFixture`，只构建到模拟器。默认场景要求接收方收到两次实际点按。Duo 剧情场景要求四次普通推进、一次黑幕继续，并在分支处停下。基础操作场景使用原创的测试页面。工具只认专用测试应用的固定 Bundle ID。
 
 ```bash
 xcodebuild test -scheme BetterGITouch -project BetterGITouch.xcodeproj \
@@ -84,7 +99,8 @@ xcodebuild build -scheme TouchProbe -project BetterGITouch.xcodeproj \
   -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Debug \
   -derivedDataPath build/QA -jobs 1
 python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator
-# 在专用 Duo 模拟器上，用上述内屏截图复核四次普通推进并在分支停下
+python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --basics
+# 在专用 Duo 模拟器上，用上述内屏截图复核四次普通推进、一次黑幕和分支暂停
 python3 Scripts/probe.py "$SIMULATOR_UDID" build/QA/Build/Products/Debug-iphonesimulator --inner /path/to/inner-screenshots
 ```
 

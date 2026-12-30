@@ -38,4 +38,60 @@ final class TouchUITests: XCTestCase {
         app.buttons["助手"].tap()
         XCTAssertEqual(app.buttons["startTouch"].isEnabled, duo)
     }
+
+    @MainActor
+    private func setSwitch(_ control: XCUIElement, _ enabled: Bool) {
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        let value = enabled ? "1" : "0"
+        guard control.value as? String != value else { return }
+        let native = control.switches.firstMatch
+        let target = native.exists ? native : control
+        XCTAssertTrue(target.isHittable)
+        // 显式按住一小段时间，在繁忙的模拟器上仍然产生完整的按下和抬起。
+        let offset = target.frame.width > 100 ? 0.86 : 0.5
+        print("Toggle", control.label, control.frame, target.frame, "->", value)
+        target.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).press(forDuration: 0.14)
+        let predicate = NSPredicate(format: "value == %@", value)
+        let change = XCTNSPredicateExpectation(predicate: predicate, object: control)
+        let actual = XCTWaiter.wait(for: [change], timeout: 10)
+        if actual != .completed { evidence("开关未变化" + control.label) }
+        XCTAssertEqual(actual, .completed)
+    }
+
+    @MainActor
+    func testBasicControlsAndPersistence() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        let tools = app.buttons["basicSettings"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 20))
+        tools.tap()
+        let quick = app.switches["快速传送"].firstMatch
+        XCTAssertTrue(quick.waitForExistence(timeout: 8))
+        setSwitch(quick, true)
+        evidence("常用功能")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["startTouch"].waitForExistence(timeout: 18))
+        XCTAssertTrue(app.buttons["startTouch"].isEnabled)
+        tools.tap()
+        XCTAssertTrue(quick.waitForExistence(timeout: 8))
+        XCTAssertEqual(quick.value as? String, "1")
+        setSwitch(quick, false)
+        let expedition = app.switches["领取探索派遣"].firstMatch
+        app.swipeUp()
+        XCTAssertTrue(expedition.waitForExistence(timeout: 5))
+        let resend = app.switches["redispatchToggle"].firstMatch
+        let close = app.switches["dismissToggle"].firstMatch
+        XCTAssertTrue(resend.waitForExistence(timeout: 5))
+        XCTAssertFalse(resend.isEnabled)
+        setSwitch(expedition, true)
+        XCTAssertTrue(resend.isEnabled)
+        XCTAssertTrue(close.isEnabled)
+        evidence("再派遣开关")
+        setSwitch(expedition, false)
+        XCTAssertFalse(resend.isEnabled)
+        XCTAssertFalse(close.isEnabled)
+    }
 }

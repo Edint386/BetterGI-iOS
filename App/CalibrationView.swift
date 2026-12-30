@@ -56,7 +56,7 @@ struct CalibrationView: View {
                             .foregroundStyle(Color.jade)
                             .background(Color.jade.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                         }
-                        Text(role.hint).font(.footnote).foregroundStyle(.secondary)
+                        Text(preview?.observation.page == nil ? role.hint : "页面功能根据标题和按钮文字判断，无需标记。").font(.footnote).foregroundStyle(.secondary)
                         HStack {
                             PhotosPicker(selection: $photo, matching: .images) {
                                 Label("选照片", systemImage: "photo")
@@ -86,7 +86,7 @@ struct CalibrationView: View {
                             if demo {
                                 Text("示例仅供演练，不会写入真实标定。").font(.caption).foregroundStyle(.secondary)
                             }
-                            if let selected = selection {
+                            if let selected = selection, preview?.observation.page == nil, !processing {
                                 HStack {
                                     SelectedPatch(image: image, center: selected)
                                     Text("请确认框内是固定图标。").font(.caption)
