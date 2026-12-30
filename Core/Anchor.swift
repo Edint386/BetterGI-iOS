@@ -85,12 +85,16 @@ struct GrayScreen {
 extension GrayScreen {
     /// 只比较小块稳定区域。用亮度归一化互相关适应剧情背景变化。
     func score(_ pattern: [UInt8], x: Int, y: Int, tolerance: Int = 1) -> Float {
+        bestMatch(pattern, x: x, y: y, tolerance: tolerance).score
+    }
+
+    func bestMatch(_ pattern: [UInt8], x: Int, y: Int, tolerance: Int) -> (score: Float, x: Int, y: Int) {
         let edge = Int(Double(pattern.count).squareRoot())
         let n = Float(pattern.count)
         let avg = pattern.reduce(Float(0)) { $0 + Float($1) } / n
         let centered = pattern.map { Float($0) - avg }
         let templateNorm = centered.reduce(Float(0)) { $0 + $1 * $1 }
-        var best: Float = -1
+        var best: (score: Float, x: Int, y: Int) = (-1, x, y)
         for top in (y - edge / 2 - tolerance)...(y - edge / 2 + tolerance) {
             for left in (x - edge / 2 - tolerance)...(x - edge / 2 + tolerance) {
                 guard top >= 0, left >= 0, top + edge <= height, left + edge <= width else { continue }
@@ -104,7 +108,10 @@ extension GrayScreen {
                     }
                 }
                 let norm = sum2 - sum * sum / n
-                if norm > 64 * n { best = max(best, dot / (templateNorm * norm).squareRoot()) }
+                if norm > 64 * n {
+                    let score = dot / (templateNorm * norm).squareRoot()
+                    if score > best.score { best = (score, left + edge / 2, top + edge / 2) }
+                }
             }
         }
         return best
@@ -114,26 +121,37 @@ extension GrayScreen {
         let area = rect.scaled(to: CGSize(width: width, height: height)).integral
         var counts = [Int](repeating: 0, count: 16)
         let startX = Int(area.minX)
-        for y in Int(area.minY)..<Int(area.maxY) {
-            for x in startX..<Int(area.maxX) where data[y * width + x] > 185 {
-                counts[(x - startX) * 16 / Int(area.width)] += 1
+        for y in max(2, Int(area.minY))..<min(height - 2, Int(area.maxY)) {
+            for x in max(2, startX)..<min(width - 2, Int(area.maxX)) {
+                // 白字的细笔画横向或纵向都有深色描边。过滤服装、灯光等大块亮色。
+                let index = y * width + x
+                let value = data[index]
+                guard value > 175 else { continue }
+                let horizontal = max(data[index - 2], data[index + 2])
+                let vertical = max(data[index - 2 * width], data[index + 2 * width])
+                if min(horizontal, vertical) < value - 60 {
+                    counts[(x - startX) * 16 / Int(area.width)] += 1
+                }
             }
         }
-        guard counts.reduce(0, +) > 45, counts.filter({ $0 > 3 }).count >= 2 else { return nil }
+        // 只挡住全空的转场。首批笔画即可推进，不等字幕打完或两帧内容相同。
+        guard counts.reduce(0, +) >= 12 else { return nil }
         return counts.map { String($0 / 24) }.joined(separator: "-")
     }
 }
 
 extension GrayScreen {
-    func bubbleRows(_ pattern: [UInt8], column: Int, area: CGRect, threshold: Float) -> [CGFloat] {
-        var rows: [CGFloat] = []
+    func bubbleRows(_ pattern: [UInt8], column: Int, area: CGRect, threshold: Float) -> [CGPoint] {
+        var rows: [CGPoint] = []
         let lower = Int(area.minY * CGFloat(height)), upper = Int(area.maxY * CGFloat(height))
         for y in stride(from: lower, through: upper, by: 3) {
-            if let last = rows.last, CGFloat(y) - last * CGFloat(height) < 14 { continue }
-            // 气泡上缘为浅色。先过滤暗背景，余下的位置再比较完整图案。
-            guard data[(y - 3) * width + column] > 165 else { continue }
-            if score(pattern, x: column, y: y, tolerance: 2) >= threshold {
-                rows.append(CGFloat(y) / CGFloat(height))
+            if let last = rows.last, CGFloat(y) - last.y * CGFloat(height) < 14 { continue }
+            // 对浅色气泡做完整的图案匹配，图标附近出现抗锯齿或压缩噪声也能找到中心。
+            let offset = (y - 3) * width + column
+            guard data[offset - 2] > 155 || data[offset] > 155 || data[offset + 2] > 155 else { continue }
+            let hit = bestMatch(pattern, x: column, y: y, tolerance: 3)
+            if hit.score >= threshold {
+                rows.append(CGPoint(x: CGFloat(hit.x) / CGFloat(width), y: CGFloat(hit.y) / CGFloat(height)))
             }
         }
         return rows

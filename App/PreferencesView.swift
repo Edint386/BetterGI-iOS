@@ -35,10 +35,10 @@ struct PreferencesView: View {
                         .navigationTitle("拾取白名单")
                         .toolbar { EditButton() }
                     } label: { LabeledContent("拾取白名单", value: "\(run.settings.allowedItems.count) 种") }
-                    Toggle("使用 2853 × 2007 内屏剧情预设", isOn: $run.settings.innerScreenPreset)
+                    Toggle("使用 Duo 内外屏剧情预设", isOn: $run.settings.innerScreenPreset)
                     Toggle("选择普通对白", isOn: $run.settings.choiceEnabled)
                 } header: { Text("识别规则") } footer: {
-                    Text("只拾取名称完全匹配的物品。内屏预设包含播放、选项气泡和继续标记。其他比例需用截图标定。出现敏感词或无法核对的选项时停下。")
+                    Text("只拾取名称完全匹配的物品。Duo 按眼睛图标判断剧情，选项优先。普通对白无需等待菱形出现。其他比例需用截图标定。出现敏感词或无法核对的选项时停下。")
                 }
                 Section {
                     Button("使用说明与限制") { instructions = true }
@@ -72,7 +72,7 @@ struct HelpView: View {
         NavigationStack {
             List {
                 Section("先用截图检查") {
-                    Text("内屏预设会在兼容的全屏比例自动生效。其他情况请在横屏触控模式下分别截取带拾取提示的大世界、带字幕的剧情。用「标定」导入完整截图，点选稳定的图标。绿色十字是建议落点。")
+                    Text("Duo 的内外屏会按全屏比例自动匹配剧情预设。其他情况请在横屏触控模式下分别截取带拾取提示的大世界、带字幕的剧情。用「标定」导入完整截图，点选稳定的图标。绿色十字是建议落点。")
                     Text("红色或黑色边框、分屏、控制器模式和不同的界面缩放都会干扰识别。改变这些设置后请重新标定。")
                 }
                 Section("本机控制") {

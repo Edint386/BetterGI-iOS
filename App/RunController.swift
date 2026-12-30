@@ -49,14 +49,14 @@ final class RunController: ObservableObject {
         #endif
     }
 
-    var innerScreen: Bool {
+    var duoPreset: Bool {
         settings.innerScreenPreset && UIApplication.shared.connectedScenes.compactMap {
             ($0 as? UIWindowScene)?.screen.nativeBounds.size
-        }.contains(where: Layout.supportsInnerScreen)
+        }.contains(where: Layout.supportsDuoDialogue)
     }
 
     var dialogueReady: Bool {
-        settings.dialogueEnabled && (innerScreen || settings.anchors[.dialogue] != nil)
+        settings.dialogueEnabled && (duoPreset || settings.anchors[.dialogue] != nil)
     }
 
     var canTap: Bool {
@@ -66,7 +66,7 @@ final class RunController: ObservableObject {
     var unmarked: [AnchorRole] {
         var required = [AnchorRole]()
         if settings.pickupEnabled { required.append(.world) }
-        if settings.dialogueEnabled && !innerScreen {
+        if settings.dialogueEnabled && !duoPreset {
             required.append(.dialogue)
             if settings.choiceEnabled { required.append(.choice) }
         }
@@ -82,7 +82,7 @@ final class RunController: ObservableObject {
         requestID = UUID()
         let id = requestID
         let needsText = (settings.pickupEnabled && (!armed || settings.anchors[.world] != nil))
-            || (settings.dialogueEnabled && (!innerScreen || settings.choiceEnabled))
+            || (settings.dialogueEnabled && (!duoPreset || settings.choiceEnabled))
         if needsText && !warmed {
             state = SessionUpdate(status: "正在加载本机文字识别，请先留在助手页面")
             Task { [weak self] in
@@ -144,7 +144,7 @@ final class RunController: ObservableObject {
         if armed {
             current.pickupEnabled = settings.pickupEnabled && settings.anchors[.world] != nil
             current.dialogueEnabled = dialogueReady
-            current.choiceEnabled = settings.choiceEnabled && (innerScreen || settings.anchors[.choice] != nil)
+            current.choiceEnabled = settings.choiceEnabled && (duoPreset || settings.anchors[.choice] != nil)
         }
         worker.start(settings: current, armed: armed, seconds: duration) { [weak self, weak worker] update in
             Task { @MainActor in

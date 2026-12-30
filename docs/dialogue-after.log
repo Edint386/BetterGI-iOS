@@ -1,0 +1,26 @@
+original-9420 advance 104.07ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9420 advance 86.93ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9420 advance 23.88ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9420 advance 22.64ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9421 advance 98.14ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9421 advance 27.55ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9421 advance 27.95ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9421 advance 28.46ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9423 advance 111.01ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9423 advance 23.51ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9423 advance 24.56ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9423 advance 24.65ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9424 advance 111.46ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9424 advance 23.75ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9424 advance 24.07ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9424 advance 22.31ms Duo 剧情 · 已识别眼睛图标，未见分支
+hidden-list advance 23.24ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-eye hold 22.03ms 等待剧情画面
+transition hold 102.25ms 剧情过渡，等待首字
+desktop-dialog_scene hold 432.61ms 等待剧情画面
+desktop-login_gate hold 201.77ms 等待剧情画面
+desktop-pickup_prompt hold 65.07ms 等待剧情画面
+branch 有剧情选项，等待手动选择
+branch 有剧情选项，等待手动选择
+branch 有剧情选项，等待手动选择
+RESULT positive 17/17, unexpected 0/8, progressive [1, 3, 5, 7], first [1, 1, 1, 1], median 92.53ms

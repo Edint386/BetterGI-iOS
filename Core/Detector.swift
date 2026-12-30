@@ -63,8 +63,12 @@ public struct Analysis: Sendable {
 
 public enum Detector {
     public static func decode(_ data: Data, maxPixels: Int = 3200) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw TouchError.invalidImage }
+        return try thumbnail(source, maxPixels: maxPixels)
+    }
+
+    private static func thumbnail(_ source: CGImageSource, maxPixels: Int) throws -> CGImage {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixels
@@ -114,12 +118,37 @@ public enum Detector {
         }.sorted { $0.rect.midY < $1.rect.midY }
     }
 
+    /// 实时读屏只为普通对白生成小图。选项使用同一次采集的原始数据，不多等一帧。
+    public static func analyzeScreen(_ data: Data, settings: Settings, layout: Layout = .standard) throws
+        -> (analysis: Analysis, pixels: CGSize) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw TouchError.invalidImage }
+        let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let extent = CGSize(width: info?[kCGImagePropertyPixelWidth] as? Int ?? 0,
+                            height: info?[kCGImagePropertyPixelHeight] as? Int ?? 0)
+        let compact = settings.innerScreenPreset && settings.dialogueEnabled && Layout.supportsDuoDialogue(extent)
+        let image = try thumbnail(source, maxPixels: compact ? 1138 : settings.livePixelLimit)
+        let size = CGSize(width: image.width, height: image.height)
+        let result = try analyze(image, settings: settings, layout: layout) {
+            guard compact else { return image }
+            return try thumbnail(source, maxPixels: settings.livePixelLimit)
+        }
+        return (result, size)
+    }
+
     public static func analyze(_ image: CGImage, settings: Settings, layout: Layout = .standard) throws -> Analysis {
+        try analyze(image, settings: settings, layout: layout) { image }
+    }
+
+    private static func analyze(_ image: CGImage, settings: Settings, layout: Layout,
+                                detailImage: () throws -> CGImage) throws -> Analysis {
         guard image.width > image.height else { throw TouchError.portrait }
         let gray = try GrayScreen(image)
         var observation = Observation()
-        if settings.dialogueEnabled && settings.innerScreenPreset && InnerScreen.profile.matchesHeader(gray) {
-            return try InnerScreen.profile.analyze(image, gray, settings: settings, layout: layout)
+        let inner = settings.dialogueEnabled && settings.innerScreenPreset &&
+            Layout.supportsDuoDialogue(CGSize(width: image.width, height: image.height))
+        if inner, let offset = InnerScreen.profile.eyeOffset(gray) {
+            return try InnerScreen.profile.analyze(gray, offset: offset, settings: settings, layout: layout,
+                                                   optionImage: detailImage)
         }
         if let anchor = settings.anchors[.world], settings.pickupEnabled {
             observation.hasWorldAnchor = try gray.match(anchor, layout: layout)
@@ -127,12 +156,16 @@ public enum Detector {
         if settings.dialogueEnabled && !observation.hasWorldAnchor {
             if let anchor = settings.anchors[.dialogue] {
                 observation.hasDialogueAnchor = try gray.match(anchor, layout: layout)
-            } else {
+            } else if !inner {
                 observation.header = try read(image, in: layout.rect(layout.dialogueHeader), vocabulary: layout.playbackTerms)
             }
+
             if isDialogue(observation, layout) {
-                observation.dialogue = try read(image, in: layout.rect(layout.dialogueText))
-                observation.options = try read(image, in: layout.rect(layout.optionList))
+                let detail = try detailImage()
+                observation.options = try read(detail, in: layout.rect(layout.optionList))
+                if observation.options.isEmpty {
+                    observation.dialogue = try read(detail, in: layout.rect(layout.dialogueText))
+                }
                 if let marker = settings.anchors[.choice] {
                     observation.markedOptions = try observation.options.filter { label in
                         guard label.rect.minX > marker.center.x,
@@ -144,7 +177,7 @@ public enum Detector {
         }
         if settings.pickupEnabled && !isDialogue(observation, layout)
             && (settings.anchors[.world] == nil || observation.hasWorldAnchor) {
-            observation.items = try read(image, in: layout.rect(layout.pickup), vocabulary: settings.allowedItems)
+            observation.items = try read(detailImage(), in: layout.rect(layout.pickup), vocabulary: settings.allowedItems)
         }
         return decide(observation, settings: settings, layout: layout)
     }
@@ -162,9 +195,6 @@ public enum Detector {
         func sensitive(_ text: String) -> Bool { layout.sensitiveTerms.contains { text.contains($0) } }
         if settings.dialogueEnabled && isDialogue(obs, layout) {
             guard !obs.hasWorldAnchor else { return result(nil, "画面标记冲突") }
-            guard let caption = obs.dialogue.first(where: {
-                $0.confidence >= layout.minConfidence && $0.text.count >= 2 && layout.rect(layout.dialogueText).contains($0.rect.middle)
-            }) else { return result(nil, "等待剧情字幕") }
             if !obs.options.isEmpty {
                 guard settings.choiceEnabled else { return result(nil, "有剧情选项，等待手动选择") }
                 guard !obs.options.contains(where: { sensitive($0.text) }) else {
@@ -181,6 +211,9 @@ public enum Detector {
                 return result(Suggestion(.choose, label: option.text, point: option.rect.middle, rect: option.rect),
                               "普通对白，选择最下方一项")
             }
+            guard let caption = obs.dialogue.first(where: {
+                $0.confidence >= layout.minConfidence && $0.text.count >= 2 && layout.rect(layout.dialogueText).contains($0.rect.middle)
+            }) else { return result(nil, "等待剧情字幕") }
             return result(Suggestion(.advance, label: caption.text, point: layout.advancePoint, rect: caption.rect),
                           "已确认剧情控件和字幕")
         }

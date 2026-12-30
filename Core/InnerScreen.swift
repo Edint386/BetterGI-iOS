@@ -16,44 +16,46 @@ struct InnerScreen: Decodable {
         return try! JSONDecoder().decode(InnerScreen.self, from: Data(contentsOf: url))
     }()
 
-    func matchesHeader(_ gray: GrayScreen) -> Bool {
-        guard abs(gray.width - 569) <= 2 else { return false }
-        return headerVariants.contains { pair in
-            gray.score(list, x: pair[0], y: headerY) >= minHeaderScore &&
-            gray.score(eye, x: pair[1], y: headerY) >= minHeaderScore
+    /// 和桌面版相同，以隐藏界面的眼睛为主标识。播放状态变化会使眼睛横移。
+    func eyeOffset(_ gray: GrayScreen) -> Int? {
+        guard Layout.supportsDuoDialogue(CGSize(width: gray.width, height: gray.height)) else { return nil }
+        var best: (Float, Int) = (-1, 0)
+        for pair in headerVariants {
+            let x = Int((Double(pair[1]) * Double(gray.width) / 569).rounded())
+            let match = gray.bestMatch(eye, x: x, y: headerY, tolerance: 5)
+            if match.score > best.0 { best = (match.score, match.x - x) }
         }
+        return best.0 >= minHeaderScore ? best.1 : nil
     }
 
-    func analyze(_ image: CGImage, _ gray: GrayScreen, settings: Settings, layout: Layout) throws -> Analysis {
+    func analyze(_ gray: GrayScreen, offset: Int, settings: Settings, layout: Layout,
+                 optionImage: () throws -> CGImage) throws -> Analysis {
         var obs = Observation()
         obs.hasDialogueAnchor = true
         let text = layout.rect(textRegion)
-        guard let signature = gray.captionSignature(in: text) else {
-            return Analysis(observation: obs, action: nil, reason: "剧情过渡，等待字幕")
-        }
-        // 播放控件、字幕笔画、底部菱形需要同时存在。没有菱形时先检查选项。
-        let hasDiamond = gray.score(diamond, x: tip[0], y: tip[1]) >= minTipScore
-        if hasDiamond {
+        let area = layout.rect(optionRegion)
+        // 选项优先。即使继续标记仍停留在动画里，也不会覆盖选项。
+        let column = Int((Double(bubbleX) * Double(gray.width) / 569).rounded())
+        let rows = gray.bubbleRows(bubble, column: column + offset, area: area, threshold: minBubbleScore)
+        if rows.isEmpty {
+            guard let signature = gray.captionSignature(in: text) else {
+                return Analysis(observation: obs, action: nil, reason: "剧情过渡，等待首字")
+            }
             let point = CGPoint(x: advancePoint[0], y: advancePoint[1])
             let action = Suggestion(.advance, label: "普通对白", point: point, rect: text, identity: signature)
-            return Analysis(observation: obs, action: action, reason: "内屏布局 · 剧情控件、字幕和继续标记均匹配")
+            return Analysis(observation: obs, action: action, reason: "Duo 剧情 · 已识别眼睛图标，未见分支")
         }
-        obs.dialogue = [Label("普通对白", 1, text)]
-        let area = layout.rect(optionRegion)
-        let rows = gray.bubbleRows(bubble, column: bubbleX, area: area, threshold: minBubbleScore)
-        guard !rows.isEmpty else {
-            return Analysis(observation: obs, action: nil, reason: "未见继续标记，暂停推进")
-        }
-        if !settings.choiceEnabled {
+        guard settings.choiceEnabled else {
             return Analysis(observation: obs, action: nil, reason: "有剧情选项，等待手动选择")
         }
-        // 先定位小气泡，再仅识别同一行，避免大块背景和人物干扰 OCR。
+        // 只在确实存在分支时解码高清图并做 OCR。普通对白不调用 Vision。
+        let image = try optionImage()
         for center in rows {
-            let left = CGFloat(bubbleX + 9) / CGFloat(gray.width)
-            let row = CGRect(x: left, y: center - 0.027, width: area.maxX - left, height: 0.054)
+            let left = center.x + 9 / CGFloat(gray.width)
+            let row = CGRect(x: left, y: center.y - 0.027, width: area.maxX - left, height: 0.054)
             let labels = try Detector.read(image, in: row)
             guard labels.count == 1, let label = labels.first, label.rect.minX < 0.74,
-                  abs(label.rect.midY - center) < 0.019 else {
+                  abs(label.rect.midY - center.y) < 0.019 else {
                 return Analysis(observation: obs, action: nil, reason: "选项文字未确认，等待手动选择")
             }
             obs.options.append(label)
@@ -64,10 +66,16 @@ struct InnerScreen: Decodable {
 }
 
 public extension Layout {
+    static func supportsDuoDialogue(_ size: CGSize) -> Bool {
+        guard min(size.width, size.height) > 0 else { return false }
+        let aspect = max(size.width, size.height) / min(size.width, size.height)
+        return supportsInnerScreen(size) || abs(aspect - 2034.0 / 1398.0) < 0.006
+    }
+
     static func supportsInnerScreen(_ size: CGSize) -> Bool {
         guard min(size.width, size.height) > 0 else { return false }
         let pixels = InnerScreen.profile.pixels
-        return abs(max(size.width, size.height) / min(size.width, size.height) - Double(pixels[0]) / Double(pixels[1])) < 0.004
+        return abs(max(size.width, size.height) / min(size.width, size.height) - Double(pixels[0]) / Double(pixels[1])) < 0.006
     }
 }
 

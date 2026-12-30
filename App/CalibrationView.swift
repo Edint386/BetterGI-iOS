@@ -32,8 +32,8 @@ struct CalibrationView: View {
                         HStack {
                             Text(demo ? "模拟画面" : "横屏原图").font(.headline)
                             Spacer()
-                            if role != .world && run.innerScreen {
-                                Label("已用内屏预设", systemImage: "checkmark.circle.fill")
+                            if role != .world && run.duoPreset {
+                                Label("已用 Duo 预设", systemImage: "checkmark.circle.fill")
                                     .font(.caption.weight(.medium)).foregroundStyle(Color.jade)
                             } else if run.settings.anchors[role] != nil {
                                 Label("已标定", systemImage: "checkmark.circle.fill")

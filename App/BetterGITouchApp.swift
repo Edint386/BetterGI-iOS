@@ -91,6 +91,12 @@ struct StatusCard: View {
                 metric("建议点击", state.proposed)
                 metric("已发触摸", state.sent)
             }
+            if state.frames > 0 {
+                Text(state.timings)
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("frameTimings")
+            }
         }
         .padding(20)
         .foregroundStyle(.white)
@@ -131,7 +137,7 @@ struct HomeView: View {
                                    enabled: $run.settings.pickupEnabled)
                         Divider()
                         FeatureRow(icon: "text.bubble", title: "推进剧情",
-                                   detail: (run.innerScreen ? "内屏预设 · " : "") + (run.settings.choiceEnabled ? "优先最下方普通对白" : "遇到选项时停下"),
+                                   detail: (run.duoPreset ? "Duo 预设 · " : "") + (run.settings.choiceEnabled ? "优先最下方普通对白" : "遇到选项时停下"),
                                    enabled: $run.settings.dialogueEnabled)
                     }
                     .modifier(CardStyle()).disabled(run.state.running)

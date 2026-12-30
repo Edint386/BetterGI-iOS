@@ -9,6 +9,18 @@ struct SessionUpdate: Sendable {
     var sent = 0
     var elapsed = 0
     var diagnostics = ""
+    var readTime = 0.0
+    var analysisTime = 0.0
+    var touchTime = 0.0
+    var expiredFrames = 0
+
+    var timings: String {
+        guard frames > 0 else { return "" }
+        let capture = Int(1000 * readTime / Double(frames))
+        let recognition = Int(1000 * analysisTime / Double(frames))
+        let delivery = sent > 0 ? " · 触摸 \(Int(1000 * touchTime / Double(sent))) ms" : ""
+        return "平均读屏 \(capture) ms · 识别 \(recognition) ms" + delivery + " · 过期 \(expiredFrames) 帧"
+    }
     var running = true
 }
 
@@ -59,12 +71,15 @@ final class PhoneSession: @unchecked Sendable {
                 var previousData: Data?
                 var previousAnalysis: Analysis?
                 var previousSpace: TouchSpace?
+                var previousGeneration: UInt64?
+                var previousOrientation: Int?
                 let start = self.now
                 var entered = false
                 var foregroundAt: Double?
                 state.status = "请在 15 秒内切换到原神横屏界面"
                 update(state)
                 while !self.cancelled && self.now - start < Double(seconds) {
+                    let loopStart = self.now
                     guard !device.screenLocked() else { throw PhoneFailure("设备已锁定，已停止") }
                     guard device.frontBundleID() == target else {
                         if entered { throw PhoneFailure("已离开游戏，自动停止") }
@@ -83,48 +98,75 @@ final class PhoneSession: @unchecked Sendable {
                         }
                         let visibleFor = self.now - (foregroundAt ?? self.now)
                         guard visibleFor < 12 else { throw PhoneFailure("未确认全屏横向布局，已停止") }
-                        if visibleFor < 1.2 {
-                            Thread.sleep(forTimeInterval: 0.2)
+                        if visibleFor < 0.35 {
+                            Thread.sleep(forTimeInterval: 0.08)
                             continue
                         }
                     }
+                    var cadence = 0.16
                     try autoreleasepool {
-                        let capturedAt = self.now
                         let generation = device.generation()
+                        let panel = device.displayGeometry()
+                        // Duo 的全屏读帧在 Poki 内部已前后核验面板及方向。
+                        // 仅复用上一次确认的全屏范围，首次、点按后和布局变化后重新查询窗口树。
+                        let knownPanel = entered && panel.routesDisplay.boolValue && panel.peer.isNull
+                            && device.viewport.isNull && previousSpace?.points == panel.bounds.size
+                            && previousSpace?.revision == panel.orientationRevision
+                            && previousOrientation == panel.orientation && previousGeneration == generation
+                        let capturedAt = self.now
                         var error: NSString?
-                        guard let data = device.screenshot(&error) else {
+                        guard let data = device.screenshot(&error, refreshViewport: !knownPanel) else {
                             if !entered, let code = error as String?,
-                               ["target_pane_unconfirmed", "target_display_unavailable"].contains(code) { return }
+                               ["target_pane_unconfirmed", "target_display_unavailable",
+                                "display_changed_during_screenshot", "screenshot_does_not_match_active_display"].contains(code) {
+                                // 仅限启动切屏阶段。面板还指向竖屏但已收到横屏像素时，本帧直接丢弃。
+                                return
+                            }
                             throw PhoneFailure("无法读取游戏画面（\(error ?? "unknown")），已停止")
                         }
                         let received = self.now
-                        let image = try Detector.decode(data, maxPixels: settings.livePixelLimit)
-                        let pixels = CGSize(width: image.width, height: image.height)
                         let geometry = device.displayGeometry()
-                        if !entered && (pixels.width <= pixels.height || !device.viewport.isNull ||
-                            geometry.bounds.width <= geometry.bounds.height) { return }
+                        if !entered && (!device.viewport.isNull || geometry.bounds.width <= geometry.bounds.height) { return }
+                        guard !self.cancelled else { return }
+                        let result: Analysis
+                        let pixels: CGSize
+                        let repeated = previousGeneration == generation && previousOrientation == geometry.orientation
+                            && previousSpace?.points == geometry.bounds.size
+                            && previousSpace?.revision == geometry.orientationRevision && previousData == data
+                        if repeated, let previousAnalysis, let previousSpace {
+                            result = previousAnalysis
+                            pixels = previousSpace.pixels
+                        } else {
+                            do {
+                                (result, pixels) = try Detector.analyzeScreen(data, settings: settings)
+                            } catch TouchError.portrait where !entered {
+                                return
+                            }
+                        }
                         let space = try Self.space(device, geometry, pixels)
+                        let analyzed = self.now
                         entered = true
+                        previousSpace = space
+                        previousAnalysis = result
+                        previousData = data
+                        previousGeneration = generation
+                        previousOrientation = geometry.orientation
                         let stamp = FrameStamp(target: target, space: space, generation: generation, capturedAt: capturedAt)
-                        guard device.frontBundleID() == target, !self.cancelled else {
+                        let front = device.frontBundleID()
+                        guard front == target, !self.cancelled else {
                             throw PhoneFailure("前台应用变化，已停止")
                         }
-                        let result: Analysis
-                        let repeated = previousSpace == space && previousData == data
-                        if repeated, let previousAnalysis {
-                            result = previousAnalysis
-                        } else {
-                            result = try Detector.analyze(image, settings: settings)
-                            previousAnalysis = result
-                            previousData = data
-                            previousSpace = space
-                        }
+                        let checked = self.now
+                        state.readTime += (received - loopStart) + (checked - analyzed)
+                        state.analysisTime += analyzed - received
+                        if checked - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
+                        cadence = result.observation.hasDialogueAnchor ? 0.09 : 0.16
                         #if targetEnvironment(simulator)
-                        state.diagnostics = "[\(Int(pixels.width))×\(Int(pixels.height)), 截图 \(Int((received-capturedAt)*1000))ms, 处理 \(Int((self.now-received)*1000))ms, 复用 \(repeated), \(result.reason)]"
+                        state.diagnostics = "[\(Int(pixels.width))×\(Int(pixels.height)), 截图 \(Int((received-capturedAt)*1000))ms, 识别 \(Int((analyzed-received)*1000))ms, 复用 \(repeated), \(result.reason)]"
                         #endif
                         state.frames += 1
-                        state.elapsed = Int(self.now - start)
-                        switch policy.consider(result, stamp: stamp, now: self.now) {
+                        state.elapsed = Int(checked - start)
+                        switch policy.consider(result, stamp: stamp, now: checked) {
                         case .waiting(let why):
                             state.status = why
                         case .preview(let action):
@@ -134,15 +176,17 @@ final class PhoneSession: @unchecked Sendable {
                             guard armed else { throw PhoneFailure("未启用点击") }
                             let current = device.displayGeometry()
                             let freshSpace = try Self.space(device, current, pixels)
+                            let locked = device.screenLocked()
                             guard current.orientation == geometry.orientation,
                                   current.toFixed == geometry.toFixed,
-                                  stamp.stillValid(bundle: device.frontBundleID(), current: freshSpace,
-                                                   generation: device.generation(), now: self.now, locked: device.screenLocked()),
+                                  stamp.stillValid(bundle: front, current: freshSpace,
+                                                   generation: device.generation(), now: self.now, locked: locked),
                                   !self.cancelled, self.now - start < Double(seconds) else {
                                 throw PhoneFailure("画面或触屏状态发生变化，本次操作已取消")
                             }
                             let point = try space.touch(action.point)
                             let finger = [PKTouchPoint.at(point, offset: 0), PKTouchPoint.at(point, offset: 0.05)]
+                            let dispatchStart = self.now
                             let outcome = device.touch([finger], timeout: 2, geometry: geometry)
                             guard outcome.delivery == .sent else {
                                 // 回包丢失时不重发，避免双击。
@@ -151,12 +195,16 @@ final class PhoneSession: @unchecked Sendable {
                             state.proposed += 1
                             previousAnalysis = nil
                             previousData = nil
+                            state.touchTime += self.now - dispatchStart
+                            previousSpace = nil
                             state.sent += 1
                             state.status = "已发送 · \(action.kind.title)"
                         }
                         update(state)
                     }
-                    Thread.sleep(forTimeInterval: 0.20)
+                    // 一轮读屏本身已经较慢时，不再在它之后固定睡 200 ms。
+                    let remaining = cadence - (self.now - loopStart)
+                    if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
                 }
                 state.status = entered ? "本轮已结束" : "未确认可用的游戏画面"
             } catch {

@@ -78,7 +78,12 @@ public struct SessionPolicy: Sendable {
         }
         previous = action
         consecutive += 1
-        guard consecutive >= layout.stableFrames else { return .waiting("正在复核\(action.kind.title)目标") }
+        // 已确认的普通剧情只点固定安全位置，首帧即可推进。字幕指纹仅用于限制同一句的连续点击。
+        let direct = action.kind == .advance && analysis.observation.hasDialogueAnchor &&
+            analysis.observation.options.isEmpty && !analysis.observation.hasWorldAnchor
+        guard direct || consecutive >= layout.stableFrames else {
+            return .waiting("正在复核\(action.kind.title)目标")
+        }
         let cooldown: Double
         switch action.kind {
         case .pickup: cooldown = layout.pickupCooldown

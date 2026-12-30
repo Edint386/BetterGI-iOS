@@ -16,6 +16,7 @@ struct TouchProbe: App {
 final class Probe: ObservableObject {
     @Published var label = "模拟器 · Poki 触屏联调"
     private let session = PhoneSession()
+    private let inner = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
     private var token = UIBackgroundTaskIdentifier.invalid
     private var started = false
     private let file = URL.documentsDirectory.appendingPathComponent("probe.txt")
@@ -29,6 +30,13 @@ final class Probe: ObservableObject {
         do {
             var settings = Settings()
             settings.region = .fixture
+            if inner {
+                settings.pickupEnabled = false
+                settings.choiceEnabled = false
+                try "Duo QA started\n".write(to: file, atomically: true, encoding: .utf8)
+                startSession(settings)
+                return
+            }
             for role in [AnchorRole.world, .dialogue] {
                 let image = try SampleScene.image(role)
                 settings.anchors[role] = try TouchCore.Anchor(role: role, center: CGPoint(x: 123.0 / 1800, y: 72.0 / 840), image: image)
@@ -61,7 +69,7 @@ final class Probe: ObservableObject {
         let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let line = "\(update.frames)/\(update.sent) " + label + " " + update.diagnostics + "\n"
         try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
-        if update.sent == 2 { session.cancel() }
+        if !inner && update.sent == 2 { session.cancel() }
         if !update.running, token != .invalid {
             UIApplication.shared.endBackgroundTask(token)
             token = .invalid

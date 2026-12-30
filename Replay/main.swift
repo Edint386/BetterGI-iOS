@@ -52,25 +52,34 @@ for (index, path) in paths.enumerated() {
     do {
         let url = URL(fileURLWithPath: path)
         let tick = Date()
-        let image = try Detector.decode(Data(contentsOf: url), maxPixels: liveSize ? settings.livePixelLimit : 3200)
-        if measureOnly {
-            let m = try Detector.measurements(image)
-            let line = m.sorted { $0.key < $1.key }.map { "\($0.key)=\(String(format: "%.3f", $0.value))" }.joined(separator: " ")
-            print(url.lastPathComponent, line)
-            continue
+        let bytes = try Data(contentsOf: url)
+        let result: Analysis
+        let size: CGSize
+        if liveSize && !measureOnly && anchor == nil {
+            let screen = try Detector.analyzeScreen(bytes, settings: settings)
+            result = screen.analysis
+            size = screen.pixels
+        } else {
+            let image = try Detector.decode(bytes, maxPixels: liveSize ? settings.livePixelLimit : 3200)
+            if measureOnly {
+                let m = try Detector.measurements(image)
+                let line = m.sorted { $0.key < $1.key }.map { "\($0.key)=\(String(format: "%.3f", $0.value))" }.joined(separator: " ")
+                print(url.lastPathComponent, line)
+                continue
+            }
+            if let anchor, index == 0 {
+                settings.anchors[.world] = try Anchor(role: .world, center: anchor, image: image)
+                policy = SessionPolicy(settings: settings, armed: true)
+            }
+            result = try Detector.analyze(image, settings: settings)
+            size = CGSize(width: image.width, height: image.height)
         }
-        if let anchor, index == 0 {
-            settings.anchors[.world] = try Anchor(role: .world, center: anchor, image: image)
-            policy = SessionPolicy(settings: settings, armed: true)
-        }
-        let result = try Detector.analyze(image, settings: settings)
         let ms = Int(Date().timeIntervalSince(tick) * 1000)
         let action = result.action.map {
-            "\($0.kind.rawValue) \($0.label) @ \(Int($0.point.x * Double(image.width))),\(Int($0.point.y * Double(image.height)))"
+            "\($0.kind.rawValue) \($0.label) @ \(Int($0.point.x * size.width)),\(Int($0.point.y * size.height))"
         } ?? "skip"
         var decision = result.reason
         if policy != nil {
-            let size = CGSize(width: image.width, height: image.height)
             let space = try TouchSpace(pixels: size, points: size, revision: 1)
             // Paimon 帧名为单调时钟毫秒。未带时钟的截图顺序按每 0.5 秒一帧回放。
             let t = Double(url.lastPathComponent.prefix(while: \.isNumber)).map { $0 / 1000 } ?? Double(index) / 2

@@ -1,0 +1,26 @@
+original-9420 advance 112.29ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+jpeg-9420 advance 134.12ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+no-tip-9420 hold 44.95ms 未见继续标记，暂停推进
+offset-9420 hold 35453.88ms 已确认剧情控件和字幕
+original-9421 advance 159.04ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+jpeg-9421 advance 63.14ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+no-tip-9421 hold 58.93ms 未见继续标记，暂停推进
+offset-9421 hold 379.17ms 已确认剧情控件和字幕
+original-9423 advance 155.96ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+jpeg-9423 advance 62.08ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+no-tip-9423 hold 49.69ms 未见继续标记，暂停推进
+offset-9423 hold 275.04ms 已确认剧情控件和字幕
+original-9424 advance 156.41ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+jpeg-9424 advance 39.34ms 内屏布局 · 剧情控件、字幕和继续标记均匹配
+no-tip-9424 hold 42.32ms 未见继续标记，暂停推进
+offset-9424 hold 281.20ms 已确认剧情控件和字幕
+hidden-list hold 276.13ms 已确认剧情控件和字幕
+no-eye hold 259.37ms 已确认剧情控件和字幕
+transition hold 108.08ms 剧情过渡，等待字幕
+desktop-dialog_scene hold 79.39ms 等待剧情画面
+desktop-login_gate hold 63.23ms 等待剧情画面
+desktop-pickup_prompt hold 70.80ms 等待剧情画面
+branch 等待剧情画面
+branch 有剧情选项，等待手动选择
+branch 等待剧情画面
+RESULT positive 8/17, unexpected 0/8, progressive [], first [2, 2, 2, 2], median 123.21ms

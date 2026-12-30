@@ -15,10 +15,11 @@ final class TouchUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
+        let duo = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
         XCTAssertTrue(app.buttons["startTouch"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["startTouch"].isEnabled)
+        XCTAssertEqual(app.buttons["startTouch"].isEnabled, duo)
         evidence("助手首页")
-        app.tabBars.buttons["标定"].tap()
+        app.buttons["标定"].tap()
         XCTAssertTrue(app.buttons["loadSample"].waitForExistence(timeout: 5))
         app.buttons["loadSample"].tap()
         XCTAssertTrue(app.staticTexts["suggestedAction"].waitForExistence(timeout: 75))
@@ -34,7 +35,7 @@ final class TouchUITests: XCTestCase {
         let manual = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "手动选择"), object: note)
         XCTAssertEqual(XCTWaiter.wait(for: [manual], timeout: 45), .completed)
         evidence("分支暂停")
-        app.tabBars.buttons["助手"].tap()
-        XCTAssertFalse(app.buttons["startTouch"].isEnabled)
+        app.buttons["助手"].tap()
+        XCTAssertEqual(app.buttons["startTouch"].isEnabled, duo)
     }
 }

@@ -6,11 +6,26 @@ import TouchCore
 @main
 struct TouchFixture: App {
     @State private var step = 0
+    @State private var previousTap: TimeInterval?
+    private let isDialogue = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
+    private let frames = [9420, 9421, 9423, 9424, 9419]
+
+    func screenshot() -> UIImage? {
+        let url = URL.documentsDirectory.appendingPathComponent("IMG_\(frames[min(step, frames.count - 1)]).PNG")
+        return UIImage(contentsOfFile: url.path)
+    }
     var body: some Scene {
         WindowGroup {
             GeometryReader { geo in
                 ZStack {
-                    if step >= 2 {
+                    if isDialogue {
+                        if let image = screenshot() {
+                            Image(uiImage: image).resizable()
+                                .overlay(alignment: .bottomTrailing) {
+                                    Color.black.frame(width: geo.size.width * 0.15, height: geo.size.height * 0.025)
+                                }
+                        } else { Text("缺少本地测试帧") }
+                    } else if step >= 2 {
                         Color.green
                         Label("收到了两次正确点击", systemImage: "checkmark.seal.fill")
                             .font(.title).foregroundStyle(.white).accessibilityIdentifier("verified")
@@ -21,12 +36,20 @@ struct TouchFixture: App {
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { point in
                     let x = point.x / geo.size.width, y = point.y / geo.size.height
-                    let hit = step == 0 ? (0.59...0.726).contains(x) && (0.456...0.539).contains(y)
-                                        : (0.35...0.56).contains(x) && (0.77...0.90).contains(y)
-                    if hit && step < 2 { step += 1 }
+                    let hit: Bool
+                    if isDialogue {
+                        hit = step < frames.count - 1 && (0.47...0.53).contains(x) && (0.91...0.97).contains(y)
+                    } else {
+                        hit = step == 0 ? (0.59...0.726).contains(x) && (0.456...0.539).contains(y)
+                                        : step == 1 && (0.35...0.56).contains(x) && (0.77...0.90).contains(y)
+                    }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    let gap = previousTap.map { Int(1000 * (now - $0)) } ?? 0
+                    previousTap = now
+                    if hit { step += 1 }
                     let path = URL.documentsDirectory.appendingPathComponent("events.txt")
                     let previous = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
-                    let line = "\(step) \(hit ? "hit" : "miss") \(x) \(y)\n"
+                    let line = "\(step) \(hit ? "hit" : "miss") \(x) \(y) gap=\(gap)ms\n"
                     try? (previous + line).write(to: path, atomically: true, encoding: .utf8)
                 }
             }
