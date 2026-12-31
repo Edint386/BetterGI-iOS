@@ -1,6 +1,15 @@
 # Xcode and Swift Package Manager
 /.build/
 /.swiftpm/
+/Vendor/DeviceRecovery/target/
+/Vendor/DeviceRecovery/.cargo/
+*.mobiledevicepairing
+*.rp_pairing
+*.dmg
+*.trustcache
+*.cryptex_info
+*.root_hash
+BGI-DeveloperImage-*/
 /build/
 DerivedData/
 xcuserdata/
@@ -42,3 +51,15 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .venv/
+
+# Local planning-with-files notes
+/task_plan.md
+/findings.md
+/progress.md
+/.planning/
+
+# Rebuilt locally from pinned upstream data by Scripts/prepare_pickup_lists.py
+/Core/.pickup-*/
+/Core/Resources/BetterGIDrops.json
+/Core/Resources/BetterGIDeny.json
+/Core/Resources/BetterGIFuzzy.json

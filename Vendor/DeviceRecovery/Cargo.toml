@@ -1,0 +1,27 @@
+[package]
+name = "bgi-recovery"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+
+[lib]
+name = "bgi_recovery"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+idevice = { path = "../../build/DeviceRecovery/source/idevice", default-features = false, features = ["aws-lc", "tcp", "rsd", "tunnel_tcp_stack", "remote_pairing", "cryptexd"] }
+tokio = { version = "1.43", features = ["rt", "net", "time", "sync", "macros", "io-util", "fs"] }
+serde_json = "1.0"
+plist = "1.7"
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+zeroize = "1"
+tracing = { version = "0.1", features = ["max_level_off", "release_max_level_off"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"

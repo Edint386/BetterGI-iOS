@@ -1,0 +1,30 @@
+{
+  "build": "27C47",
+  "manifest": {
+    "path": "BuildManifest.plist",
+    "size": 804156,
+    "sha384": "69e6b7cde41d48de129dc1a370021f0a9299aaf00f7fa9933b4dc21b21926c13b4e1a3e17643d87670fba9d536629692"
+  },
+  "components": {
+    "Cryptex1,CryptexInfoPlist": {
+      "path": "Firmware/022-22774-052.dmg.cryptex_info",
+      "size": 428,
+      "sha384": "eb7fe949d806f2e9ce2687d975fb5b7c216f0894c53a4afe9077e28fcc6be3e3db09c6ddb07e25448bad642dc1b88783"
+    },
+    "Cryptex1,GenericDmg": {
+      "path": "022-22774-052.dmg",
+      "size": 19717632,
+      "sha384": "170d13b337a6f0b8f77af19095ef3c35a167606be061b33f2a1e400b2dfdb6e6bb2bbee28c73f45395a863a2d199e4ef"
+    },
+    "Cryptex1,GenericTrustCache": {
+      "path": "Firmware/022-22774-052.dmg.trustcache",
+      "size": 1983,
+      "sha384": "3d52ee4a31ad264bb03c9c5bb227b645b4fa3de00b9b6fec71720e7b23e68ad98fa26657d438d93213b968d9ea8be0a9"
+    },
+    "Cryptex1,GenericVolume": {
+      "path": "Firmware/022-22774-052.dmg.root_hash",
+      "size": 229,
+      "sha384": "be39a9def4a57a8ef163dbeb0cb405664cdfc2784d221a0947559b8ab053a84c95c99c9a4c3c930c4ef8ff4c64a1306b"
+    }
+  }
+}

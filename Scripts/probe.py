@@ -24,10 +24,22 @@ def main():
     mode.add_argument("--basics", action="store_true", help="八个基础操作、一次模拟显示中断和一个负例")
     mode.add_argument("--choice", type=Path, help="仅模拟器，临时显示一张转动花瓶选项的原图，核对实际落点")
     mode.add_argument("--inner", type=Path, help="仅模拟器，临时载入同一组 2853×2007 横屏剧情图")
+    mode.add_argument("--field", nargs=7, type=Path, help="外屏调查、内屏调查、9452、9453、9454、9456、9457")
+    mode.add_argument("--batch", type=Path, help="使用 9454 实测掉落列表上方的落点")
+    parser.add_argument("--keep-list", action="store_true", help="全拾取后保留两行，检查逐件补拾")
+    mode.add_argument("--guild", type=Path, help="凯瑟琳截图，后接模拟领取、再次派遣和商店负例")
+    mode.add_argument("--daily", type=Path, help="凯瑟琳每日委托原图，后接 12 个模拟步骤和商店负例")
+    mode.add_argument("--movement", type=Path, help="仅在测试程序内模拟宝箱标记与摇杆，使用 9453 原图")
+    mode.add_argument("--cook", action="store_true", help="仅在测试程序内跟踪模拟火候条并核实停止键")
+    parser.add_argument("--resume", action="store_true", help="配合 --field，验证切出、修改参数、等候超过一分钟后自动恢复")
     parser.add_argument("--moving", action="store_true", help="配合 --choice，加入 JPEG 压缩和逐帧小偏移")
     args = parser.parse_args()
+    if args.keep_list and not args.batch:
+        parser.error("--keep-list 需要 --batch")
     if args.moving and not args.choice:
         parser.error("--moving 需要 --choice")
+    if args.resume and not args.field:
+        parser.error("--resume 需要 --field")
     device = args.udid
     devices = json.loads(sim("list", "devices", "available", "-j"))["devices"]
     if not any(d["udid"] == device and d["state"] == "Booted" for group in devices.values() for d in group):
@@ -52,6 +64,17 @@ def main():
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if args.choice:
             (events.parent / "choice.png").unlink(missing_ok=True)
+        if args.guild:
+            (events.parent / "guild.jpg").unlink(missing_ok=True)
+        if args.daily:
+            (events.parent / "daily.jpg").unlink(missing_ok=True)
+        if args.movement:
+            (events.parent / "movement.png").unlink(missing_ok=True)
+        if args.batch:
+            (events.parent / "batch.png").unlink(missing_ok=True)
+        if args.field:
+            for i in range(len(args.field)):
+                (events.parent / f"field-{i}.png").unlink(missing_ok=True)
         if args.inner:
             for n in (9419, 9420, 9421, 9423, 9424, 9432):
                 (events.parent / f"IMG_{n}.PNG").unlink(missing_ok=True)
@@ -75,6 +98,28 @@ def basic_receipt(lines, text):
 
 def check_taps(args, device, probe, events):
     launch_env = dict(os.environ)
+    if args.batch:
+        launch_env["SIMCTL_CHILD_TOUCH_BATCH_QA"] = "1"
+        if args.keep_list:
+            launch_env["SIMCTL_CHILD_TOUCH_KEEP_LIST_QA"] = "1"
+        shutil.copyfile(args.batch, events.parent / "batch.png")
+    if args.movement:
+        launch_env["SIMCTL_CHILD_TOUCH_MOVEMENT_QA"] = "1"
+        shutil.copyfile(args.movement, events.parent / "movement.png")
+    if args.cook:
+        launch_env["SIMCTL_CHILD_TOUCH_COOK_QA"] = "1"
+    if args.daily:
+        launch_env["SIMCTL_CHILD_TOUCH_DAILY_QA"] = "1"
+        shutil.copyfile(args.daily, events.parent / "daily.jpg")
+    if args.guild:
+        launch_env["SIMCTL_CHILD_TOUCH_GUILD_QA"] = "1"
+        shutil.copyfile(args.guild, events.parent / "guild.jpg")
+    if args.field:
+        launch_env["SIMCTL_CHILD_TOUCH_FIELD_QA"] = "1"
+        if args.resume:
+            launch_env["SIMCTL_CHILD_TOUCH_RESUME_QA"] = "1"
+        for i, path in enumerate(args.field):
+            shutil.copyfile(path, events.parent / f"field-{i}.png")
     if args.choice:
         launch_env["SIMCTL_CHILD_TOUCH_CHOICE_QA"] = "1"
         if args.moving:
@@ -94,7 +139,10 @@ def check_taps(args, device, probe, events):
     sim("launch", "--terminate-running-process", device, PROBE, env=env)
     deadline = time.monotonic() + 300
     switched = False
+    resumed = False
     last = ""
+    last_hit_at = None
+    count = 0
     while time.monotonic() < deadline:
         text = probe.read_text() if probe.exists() else ""
         if text != last:
@@ -103,12 +151,93 @@ def check_taps(args, device, probe, events):
         if not switched and "切换到原神" in text:
             sim("launch", device, FIXTURE, env=launch_env)
             switched = True
-            deadline = time.monotonic() + (135 if args.basics else 65)
+            deadline = time.monotonic() + (180 if args.field or args.guild or args.daily else 135 if args.basics else 65)
         if events.exists():
             lines = events.read_text().strip().splitlines()
+            if len(lines) > count:
+                count = len(lines)
+                last_hit_at = time.monotonic()
+            if args.daily and last_hit_at and time.monotonic() - last_hit_at > 40:
+                raise SystemExit("等待下一次日常点击超时，请核对最后一个实际落点")
             if any("miss" in line for line in lines):
                 raise SystemExit("点位偏移 " + str(lines))
-            if args.choice:
+            if args.movement or args.cook or args.batch:
+                if args.batch:
+                    expected = ["全拾取", "拾取", "拾取"] if args.keep_list else ["全拾取"]
+                    if len(lines) >= 2 and int(lines[1].split("gap=")[1].split("ms")[0]) < 430:
+                        raise SystemExit("列表更新前过早补拾")
+                else:
+                    expected = ["靠近宝箱", "开启宝箱"] if args.movement else ["结束手动烹饪"]
+                sent = [s.split("已发送 · ", 1)[1].split(" [", 1)[0] for s in text.splitlines() if "已发送 · " in s]
+                if len(lines) > len(expected) or sent != expected[:len(sent)]:
+                    raise SystemExit("出现额外动作或次序错误")
+                idle = {s.split("/")[0] for s in text.splitlines() if f"/{len(expected)} " in s and "截图 " in s
+                        and "已发送" not in s and "已舍弃" not in s
+                        and (not args.batch or f"/{len(expected)} 未找到可操作提示 " in s)}
+                if sent == expected and len(lines) == len(expected) and len(idle) >= 2:
+                    print("接收端记录", lines)
+                    return
+            elif args.daily:
+                expected = ["领取每日委托奖励","收起奖励","关闭剧情弹窗","领取页面奖励",
+                            "选择交付物品","放入指定物品","交付指定物品","选择派遣时长","进入角色选择",
+                            "选择派遣角色","按配置派遣","选择指定食物","使用指定食物"]
+                sent = [s.split("已发送 · ", 1)[1].split(" [", 1)[0] for s in text.splitlines() if "已发送 · " in s]
+                if len(lines) > len(expected) or sent != expected[:len(sent)]:
+                    raise SystemExit("日常任务顺序错误")
+                idle = {s.split("/")[0] for s in text.splitlines() if "/13 " in s and "截图 " in s
+                        and "已发送" not in s and "已舍弃" not in s}
+                if len(lines) == len(expected) and sent == expected and len(idle) >= 2:
+                    print("接收端记录", lines)
+                    return
+            elif args.guild:
+                sent = [s.split("已发送 · ", 1)[1].split(" [", 1)[0] for s in text.splitlines() if "已发送 · " in s]
+                if len(lines) > 3 or any(not row.startswith(f"{n} hit ") for n, row in enumerate(lines, 1)):
+                    raise SystemExit("派遣菜单落点或顺序有误")
+                idle = {s.split("/")[0] for s in text.splitlines() if "/3 " in s and "截图 " in s
+                        and "已发送" not in s and "已舍弃" not in s}
+                if len(lines) == 3 and sent == ["进入探索派遣", "领取派遣奖励", "再次派遣"] and len(idle) >= 2:
+                    if "本帧文字识别中断" not in text or "复核进入探索派遣" not in text.split("本帧文字识别中断")[-1]:
+                        raise SystemExit("未验证识别错误后的重新确认")
+                    print("接收端记录", lines)
+                    return
+            elif args.field:
+                if args.resume and len(lines) == 1 and not resumed:
+                    # 先切到模拟器系统设置，确保非目标应用不会继续读取画面。
+                    sim("launch", device, "com.apple.Preferences")
+                    start = time.monotonic()
+                    while time.monotonic() - start < 45:
+                        other = probe.read_text()
+                        if events.read_text().splitlines() != lines:
+                            raise SystemExit("切换应用时发生额外点击")
+                        if "游戏不在前台" in other.split("已发送 · 调查")[-1]:
+                            break
+                        time.sleep(0.3)
+                    else:
+                        raise SystemExit("未看到退出游戏时的暂停信号")
+                    time.sleep(10)
+                    if probe.read_text() != other or events.read_text().splitlines() != lines:
+                        raise SystemExit("停留其他应用期间不应继续读屏或点按")
+                    print("在模拟器系统设置停留 10 秒，暂停后帧数和触摸数均未增加")
+                    sim("launch", device, PROBE, env=env)
+                    time.sleep(65)
+                    paused = probe.read_text()
+                    if "QA 返回助手，已关闭宝箱开关" not in paused or events.read_text().splitlines() != lines:
+                        raise SystemExit("回到助手期间未正确暂停或参数未更新")
+                    sim("launch", device, FIXTURE, env=launch_env)
+                    resumed = True
+                expected = (["调查", "调查"] if args.resume else [
+                    "调查", "开启宝箱", "调查", "开启宝箱", "拾取", "拾取", "选择传送点", "快速传送"
+                ])
+                if len(lines) > len(expected):
+                    raise SystemExit("遮住大世界标记后发生多余点击")
+                sent = [s.split("已发送 · ", 1)[1].split(" [", 1)[0] for s in text.splitlines() if "已发送 · " in s]
+                if len(lines) == len(expected) and sent == expected:
+                    idle = {s.split("/")[0] for s in text.splitlines()
+                            if f"/{len(expected)} " in s and "截图 " in s and "已发送" not in s and "已舍弃" not in s}
+                    if len(idle) >= 2:
+                        print("接收端记录", lines)
+                        return
+            elif args.choice:
                 if len(lines) > 1:
                     raise SystemExit("单条选项不应重复点击")
                 if lines and lines[0].startswith("1 hit ") and "/1 已发送 · 选择对白" in text:
@@ -144,7 +273,7 @@ def check_taps(args, device, probe, events):
                 if len(actual) == 2 and actual[0].startswith("1 hit ") and actual[1].startswith("2 hit "):
                     return
                 raise SystemExit("接收方事件异常")
-        if any(word in text for word in ["已停止", "自动停止", "未建立", "不可用", "已结束",
+        if any(word in text for word in ["已停止", "自动停止", "未建立", "不可用", "已结束", "开发者服务暂未响应",
                                          "等待切换到游戏超时", "秒内未恢复"]):
             break
         time.sleep(0.3)

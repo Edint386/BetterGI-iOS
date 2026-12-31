@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import CoreGraphics
 import TouchCore
 
@@ -13,6 +14,10 @@ struct SessionUpdate: Sendable {
     var analysisTime = 0.0
     var touchTime = 0.0
     var expiredFrames = 0
+    var unreadableFrames = 0
+    var lastDecisionMS = 0
+    var skillEnd: Date?
+    var burstEnd: Date?
     var displayPauses = 0
     var lastDisplayIssue = ""
 
@@ -21,8 +26,13 @@ struct SessionUpdate: Sendable {
         let capture = Int(1000 * readTime / Double(frames))
         let recognition = Int(1000 * analysisTime / Double(frames))
         let delivery = sent > 0 ? " · 触摸 \(Int(1000 * touchTime / Double(sent))) ms" : ""
-        return "平均读屏 \(capture) ms · 识别 \(recognition) ms" + delivery + " · 过期 \(expiredFrames) 帧"
+        let errors = unreadableFrames == 0 ? "" : " · 识别中断 \(unreadableFrames) 帧"
+        let last = lastDecisionMS == 0 ? "" : "\n上次点按从读屏到派发完成 \(lastDecisionMS) ms"
+        return "平均读屏 \(capture) ms · 识别 \(recognition) ms" + delivery + " · 过期 \(expiredFrames) 帧" + errors + last
     }
+    var access: AutomationCheck?
+    var failure: SessionEnd?
+    var paused = false
     var running = true
 }
 
@@ -34,20 +44,86 @@ struct PhoneFailure: LocalizedError {
 
 /// Poki 原生接口是阻塞调用。在同一条工作队列内顺序读屏、识别和点击，不积压动作。
 final class PhoneSession: @unchecked Sendable {
+    private static let lastFoodKey = "device.lastFoodUse"
     private static let queue = DispatchQueue(label: "com.edint.BetterGITouch.phone", qos: .userInitiated)
     private let lock = NSLock()
     private var stopped = false
+    // 主线程只发布配置和可见性。任何一次变化都会让正在识别的旧帧失效。
+    private struct Input {
+        var settings = Settings()
+        var assistantVisible = false
+        var revision: UInt64 = 0
+    }
+    private var input = Input()
+    private var snapshot: Input { lock.withLock { input } }
+
+    func configure(_ settings: Settings) {
+        lock.withLock {
+            input.settings = settings
+            input.revision &+= 1
+        }
+    }
+
+    func setAssistantVisible(_ visible: Bool) {
+        lock.withLock {
+            guard input.assistantVisible != visible else { return }
+            input.assistantVisible = visible
+            input.revision &+= 1
+        }
+    }
+
+    private func valid(_ revision: UInt64) -> Bool {
+        lock.withLock { !stopped && !input.assistantVisible && input.revision == revision }
+    }
     private var cancelled: Bool { lock.withLock { stopped } }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func cancel() { lock.withLock { stopped = true } }
 
-    func start(settings: Settings, armed: Bool, seconds: Int, update: @escaping @Sendable (SessionUpdate) -> Void) {
+    /// 与正式运行共用队列和系统授权路径。引导验证不创建识别循环，也不发送任何触摸。
+    static func probe(automation: Bool) async -> AutomationCheck {
+        await withCheckedContinuation { callback in
+            queue.async {
+                let device = PKInProcess.shared()
+                guard device.developerFrameworksAvailable() else {
+                    callback.resume(returning: .failed("developer_framework_unavailable"))
+                    return
+                }
+                guard automation else {
+                    callback.resume(returning: .frameworksReady)
+                    return
+                }
+                let result = prepare(device)
+                _ = device.close()
+                callback.resume(returning: result)
+            }
+        }
+    }
+
+    private static func prepare(_ device: PKInProcess) -> AutomationCheck {
+        guard !device.screenLocked() else { return .failed("screen_locked") }
+        // iOS 首次授权可能弹密码界面，不能由后台唤醒发起。
+        guard DispatchQueue.main.sync(execute: { UIApplication.shared.applicationState == .active }) else {
+            return .failed("foreground_required")
+        }
+        let result = device.prepare()
+        if result["ok"] as? Bool == true { return .verified }
+        return .failed(result["code"] as? String ?? "unknown")
+    }
+
+    func start(settings initial: Settings, armed: Bool, assistantVisible: Bool = false,
+               speech: SpeechGate = SpeechGate(),
+               update: @escaping @Sendable (SessionUpdate) -> Void) {
+        lock.withLock {
+            input.settings = initial
+            input.assistantVisible = assistantVisible
+        }
         Self.queue.async {
             let device = PKInProcess.shared()
             var state = SessionUpdate(status: "正在检查开发者框架")
             update(state)
             defer {
+                speech.disarm()
                 _ = device.close()
                 state.running = false
                 if self.cancelled { state.status = "已停止" }
@@ -56,19 +132,30 @@ final class PhoneSession: @unchecked Sendable {
             do {
                 guard !self.cancelled else { return }
                 guard device.developerFrameworksAvailable() else {
-                    throw PhoneFailure("开发者框架不可用。请连接 Xcode 并在设备上启用开发者模式，等待设备准备完成。")
+                    state.access = .failed("developer_framework_unavailable")
+                    throw PhoneFailure("本次开机的开发者服务还没准备好。打开「手机恢复」或用 Xcode 准备后重试。")
                 }
-                guard !device.screenLocked() else { throw PhoneFailure("设备已锁定，已停止") }
                 state.status = "请按系统提示允许 UI 自动化"
                 update(state)
-                let ready = device.prepare()
-                guard ready["ok"] as? Bool == true else {
-                    let code = ready["code"] as? String ?? "unknown"
-                    throw PhoneFailure("自动化会话未建立（\(code)）。请检查系统权限。")
+                guard !self.cancelled else { return }
+                let access = Self.prepare(device)
+                state.access = access
+                guard access == .verified else {
+                    state.failure = .preparation
+                    throw PhoneFailure(access.guidance)
                 }
                 guard !self.cancelled else { return }
-                var policy = SessionPolicy(settings: settings, armed: armed)
-                let target = settings.region.rawValue
+                var lastFoodTime = -Double.infinity
+                #if !targetEnvironment(simulator)
+                if let date = UserDefaults.standard.object(forKey:Self.lastFoodKey) as? Date {
+                    lastFoodTime = self.now - max(0,Date().timeIntervalSince(date))
+                }
+                #endif
+                var policy = SessionPolicy(settings: initial, armed: armed, lastFoodTime:lastFoodTime)
+                var revision: UInt64 = 0
+                var policySize: CGSize?
+                var entered = false
+                var foregroundAt: Double?
                 // 同像素静态帧允许复用 OCR。触摸或画面变化后立即失效。
                 var previousData: Data?
                 var previousAnalysis: Analysis?
@@ -76,7 +163,16 @@ final class PhoneSession: @unchecked Sendable {
                 var previousGeneration: UInt64?
                 var previousOrientation: Int?
                 var previousAfterClaim = false
+                var previousContext: ScanContext?
                 var recovery = DisplayRecovery()
+                var cooldowns = SkillClock()
+
+                func resetSignals() {
+                    speech.disarm()
+                    cooldowns.clear()
+                    state.skillEnd = nil
+                    state.burstEnd = nil
+                }
 
                 func clearCache() {
                     previousData = nil
@@ -84,6 +180,7 @@ final class PhoneSession: @unchecked Sendable {
                     previousSpace = nil
                     previousGeneration = nil
                     previousOrientation = nil
+                    previousContext = nil
                 }
 
                 func hold(_ status: DisplayRecovery.Status) throws {
@@ -91,55 +188,81 @@ final class PhoneSession: @unchecked Sendable {
                     case .ready: return
                     case .stop(let reason): throw PhoneFailure(reason)
                     case .waiting(let message):
+                        resetSignals()
                         clearCache()
                         policy.invalidateFrames()
+                        if state.paused && state.status == message && state.displayPauses == recovery.interruptions { return }
+                        state.paused = true
                         state.status = message
+                        state.diagnostics = ""
                         state.displayPauses = recovery.interruptions
                         state.lastDisplayIssue = recovery.lastReason
                         update(state)
                     }
                 }
                 let start = self.now
-                var entered = false
-                var foregroundAt: Double?
-                state.status = "请在 15 秒内切换到原神横屏界面"
-                update(state)
-                while !self.cancelled && self.now - start < Double(seconds) {
-                    let loopStart = self.now
-                    if let status = recovery.expired(at: loopStart) { try hold(status) }
-                    guard !device.screenLocked() else { throw PhoneFailure("设备已锁定，已停止") }
-                    let currentBundle = device.frontBundleID()
-                    guard currentBundle == target else {
-                        if currentBundle == nil && recovery.isWaiting {
-                            Thread.sleep(forTimeInterval: 0.15)
-                            continue
-                        }
-                        if entered { throw PhoneFailure("已离开游戏，自动停止") }
+                func pause(_ reason: String) {
+                    resetSignals()
+                    if foregroundAt != nil || entered {
+                        _ = recovery.interrupt("target_interrupted", now: self.now)
+                        policy.invalidateFrames()
+                        clearCache()
+                        entered = false
                         foregroundAt = nil
-                        if self.now - start > 15 { throw PhoneFailure("等待切换到游戏超时") }
-                        Thread.sleep(forTimeInterval: 0.32)
+                    }
+                    if !state.paused || state.status != reason {
+                        state.status = reason
+                        state.paused = true
+                        state.diagnostics = ""
+                        update(state)
+                    }
+                }
+
+                let waitForGame = "请切换到原神横屏界面，返回游戏后自动继续"
+                pause(waitForGame)
+                while !self.cancelled {
+                    let loopStart = self.now
+                    let input = self.snapshot
+                    let target = input.settings.region.rawValue
+                    if revision != input.revision {
+                        revision = input.revision
+                        policySize = nil
+                        policy.apply(input.settings)
+                        pause("设置或前台已变化，等待返回游戏")
+                    }
+                    if input.assistantVisible || !input.settings.hasActions {
+                        pause(input.settings.hasActions ? waitForGame : "已暂停，等待开启功能")
+                        Thread.sleep(forTimeInterval: 0.25)
                         continue
                     }
-                    guard !self.cancelled else { return }
-                    if !entered {
-                        // 首次跨应用切换时前台 PID 可能先于旋转过渡和窗口绝对坐标更新。
-                        if foregroundAt == nil {
-                            foregroundAt = self.now
-                            state.status = "正在确认全屏横向布局"
-                            update(state)
-                        }
-                        let visibleFor = self.now - (foregroundAt ?? self.now)
-                        guard visibleFor < 12 else { throw PhoneFailure("未确认全屏横向布局，已停止") }
-                        if visibleFor < 0.35 {
-                            Thread.sleep(forTimeInterval: 0.08)
-                            continue
-                        }
+                    if device.screenLocked() {
+                        pause("锁屏期间已暂停，解锁并返回游戏后继续")
+                        Thread.sleep(forTimeInterval: 0.75)
+                        continue
                     }
-                    var cadence = 0.16
+                    // 暂停期间只查询前台。运行时由原生截图前、后的同一轮窗口检查核实目标。
+                    guard ((entered && !recovery.isWaiting) || device.frontBundleID() == target),
+                          self.valid(revision) else {
+                        pause("游戏不在前台，已暂停读屏和点击")
+                        Thread.sleep(forTimeInterval: 0.20)
+                        continue
+                    }
+                    // 切换应用和旋转时，前台 PID 可能先于窗口和触摸坐标稳定。
+                    if foregroundAt == nil {
+                        foregroundAt = self.now
+                        state.status = "正在确认全屏横向布局"
+                        state.paused = true
+                        update(state)
+                    }
+                    if let foregroundAt, self.now - foregroundAt < 0.12 {
+                        Thread.sleep(forTimeInterval: 0.04)
+                        continue
+                    }
+                    var cadence = 0.10
                     try autoreleasepool {
                         #if targetEnvironment(simulator)
                         // 仅在独立 QA 客户端注入一次丢帧，验证已累积的确认帧不会跨错误复用。
-                        if settings.region == .fixture && state.frames == 1 && recovery.interruptions == 0 &&
+                        if input.settings.region == .fixture && state.frames == 1 && recovery.interruptions == 0 &&
                             ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1" {
                             state.diagnostics = "QA 模拟 display_changed_during_screenshot"
                             try hold(recovery.interrupt("display_changed_during_screenshot", now: self.now))
@@ -147,17 +270,18 @@ final class PhoneSession: @unchecked Sendable {
                         }
                         #endif
                         let generation = device.generation()
-                        let panel = device.displayGeometry()
-                        // Duo 的全屏读帧在 Poki 内部已前后核验面板及方向。
-                        // 仅复用上一次确认的全屏范围，首次、点按后和布局变化后重新查询窗口树。
-                        let knownPanel = entered && panel.routesDisplay.boolValue && panel.peer.isNull
-                            && device.viewport.isNull && previousSpace?.points == panel.bounds.size
-                            && previousSpace?.revision == panel.orientationRevision
-                            && previousOrientation == panel.orientation && previousGeneration == generation
-                        let capturedAt = self.now
+                        guard self.valid(revision) else { return }
+                        var capturedAt = self.now
                         var error: NSString?
-                        guard let data = device.screenshot(&error, refreshViewport: !knownPanel) else {
+                        guard let data = device.gameScreenshot(for: target, capturedAt: &capturedAt, code: &error) else {
+                            guard error as String? != "target_interrupted", self.valid(revision),
+                                  !device.screenLocked(), device.frontBundleID() == target else {
+                                pause("游戏不在前台，已暂停读屏和点击")
+                                cadence = 0.20
+                                return
+                            }
                             try hold(recovery.interrupt(error as String? ?? "unknown", now: self.now))
+                            cadence = 0.22
                             return
                         }
                         let received = self.now
@@ -168,8 +292,11 @@ final class PhoneSession: @unchecked Sendable {
                             try hold(recovery.interrupt("landscape_required", now: self.now))
                             return
                         }
-                        guard !self.cancelled else { return }
-                        let capture = try Detector.Capture(data)
+                        guard self.valid(revision) else { return }
+                        guard let capture = try? Detector.Capture(data) else {
+                            try hold(recovery.interrupt("no_picture", now: self.now))
+                            return
+                        }
                         let pixels = capture.pixels
                         let space: TouchSpace
                         do {
@@ -188,14 +315,49 @@ final class PhoneSession: @unchecked Sendable {
                             try hold(status)
                             return
                         }
+                        // 以当前游戏截图的画幅为准。切换面板后不会沿用另一块屏幕的手动标记。
+                        let settings = input.settings.active(armed: armed, screen: pixels)
+                        if policySize != pixels {
+                            policy.apply(settings)
+                            policySize = pixels
+                            clearCache()
+                        }
+                        guard settings.hasActions else {
+                            pause("当前画幅缺少标记，回助手标定后可继续")
+                            cadence = 0.8
+                            return
+                        }
                         let result: Analysis
                         let afterClaim = policy.awaitingReward(at: received)
-                        let repeated = previousAfterClaim == afterClaim && previousGeneration == generation
+                        let context = policy.context(at: received)
+                        let repeated = previousContext == context && previousAfterClaim == afterClaim && previousGeneration == generation
                             && previousOrientation == geometry.orientation && previousSpace == space && previousData == data
-                        if repeated, let previousAnalysis {
-                            result = previousAnalysis
-                        } else {
-                            result = try Detector.analyzeScreen(capture, settings: settings, afterClaim: afterClaim).analysis
+                        do {
+                            #if targetEnvironment(simulator)
+                            if settings.region == .fixture && state.frames == 1 && state.unreadableFrames == 0 &&
+                                ProcessInfo.processInfo.environment["TOUCH_GUILD_QA"] == "1" {
+                                throw TextRecognitionFailure(code: 13)
+                            }
+                            #endif
+                            if repeated, let previousAnalysis {
+                                result = previousAnalysis
+                            } else {
+                                result = try Detector.analyzeScreen(capture, settings: settings, afterClaim: afterClaim, context:context).analysis
+                            }
+                        } catch let failure as TextRecognitionFailure {
+                            // 保留任务，丢弃出错前的候选，并从下一张新截图重新识别。
+                            clearCache()
+                            policy.invalidateFrames()
+                            state.unreadableFrames += 1
+                            state.status = "本帧文字识别中断，等待新画面（Vision \(failure.code)）"
+                            state.paused = true
+                            state.diagnostics = ""
+                            cadence = 0.35
+                            update(state)
+                            return
+                        } catch TouchError.invalidImage {
+                            try hold(recovery.interrupt("no_picture", now: self.now))
+                            return
                         }
                         let analyzed = self.now
                         entered = true
@@ -205,25 +367,46 @@ final class PhoneSession: @unchecked Sendable {
                         previousGeneration = generation
                         previousOrientation = geometry.orientation
                         previousAfterClaim = afterClaim
-                        let front = device.frontBundleID()
-                        guard front == target, !self.cancelled else {
-                            throw PhoneFailure("前台应用变化，已停止")
+                        previousContext = context
+                        guard self.valid(revision), !device.screenLocked(), device.generation() == generation else {
+                            pause("前台已变化，等返回游戏后继续")
+                            return
                         }
+                        state.paused = false
                         let checked = self.now
+                        if settings.tools.waitForSpeech && result.observation.hasDialogueAnchor &&
+                            checked - capturedAt <= Layout.standard.maxAge {
+                            speech.arm(at:checked)
+                        } else { speech.disarm() }
+                        if !settings.tools.cooldowns || !result.observation.hasWorldAnchor {
+                            cooldowns.clear()
+                        } else if let reading = result.observation.skillReading, checked - capturedAt <= Layout.standard.maxAge {
+                            cooldowns.read(reading,at:capturedAt)
+                        }
+                        func endDate(_ end:Double?, _ previous:Date?) -> Date? {
+                            guard let end, end > checked else { return nil }
+                            let date = Date().addingTimeInterval(end-checked)
+                            if let previous, abs(previous.timeIntervalSince(date)) < 0.65 { return previous }
+                            return date
+                        }
+                        state.skillEnd = endDate(cooldowns.skillEnd,state.skillEnd)
+                        state.burstEnd = endDate(cooldowns.burstEnd,state.burstEnd)
                         state.readTime += (received - loopStart) + (checked - analyzed)
                         state.analysisTime += analyzed - received
                         if checked - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
-                        cadence = result.observation.hasDialogueAnchor || result.observation.hasIntertitle ? 0.08 : 0.16
+                        cadence = result.observation.hasDialogueAnchor || result.observation.hasIntertitle ? 0.08 : 0.10
                         #if targetEnvironment(simulator)
                         state.diagnostics = "[\(Int(pixels.width))×\(Int(pixels.height)), 截图 \(Int((received-capturedAt)*1000))ms, 识别 \(Int((analyzed-received)*1000))ms, 复用 \(repeated), \(result.reason)]"
-                        if settings.region == .fixture && settings.basics.chests {
+                        if settings.region == .fixture && (settings.basics.chests || settings.tools.dailyReward || settings.tools.cook) {
                             let labels = result.observation.items + result.observation.pageLabels + result.observation.controls
                             state.diagnostics += " " + labels.map { "\($0.text)(\(Int($0.confidence * 100)))" }.joined(separator: ",")
                         }
                         #endif
                         state.frames += 1
                         state.elapsed = Int(checked - start)
-                        switch policy.consider(result, stamp: stamp, now: checked) {
+                        // 触摸前若发生切屏，不把尚未发出的动作计入重复次数。
+                        var nextPolicy = policy
+                        switch nextPolicy.consider(result, stamp: stamp, now: checked, speech:speech.state(at:checked)) {
                         case .waiting(let why):
                             state.status = why
                         case .preview(let action):
@@ -232,39 +415,82 @@ final class PhoneSession: @unchecked Sendable {
                         case .tap(let action):
                             guard armed else { throw PhoneFailure("未启用点击") }
                             let current = device.displayGeometry()
-                            let freshSpace = try Self.space(device, current, pixels)
-                            let locked = device.screenLocked()
-                            guard current.orientation == geometry.orientation,
+                            guard let freshSpace = try? Self.space(device, current, pixels),
+                                  current.orientation == geometry.orientation,
                                   current.toFixed == geometry.toFixed,
-                                  stamp.stillValid(bundle: front, current: freshSpace,
-                                                   generation: device.generation(), now: self.now, locked: locked),
-                                  !self.cancelled, self.now - start < Double(seconds) else {
-                                throw PhoneFailure("画面或触屏状态发生变化，本次操作已取消")
+                                  stamp.stillValid(bundle: target, current: freshSpace,
+                                                   generation: device.generation(), now: self.now, locked: device.screenLocked()),
+                                  self.valid(revision) else {
+                                pause("画面或前台已变化，本次点按已取消")
+                                return
                             }
                             let point = try space.touch(action.point)
-                            let finger = [PKTouchPoint.at(point, offset: 0), PKTouchPoint.at(point, offset: 0.05)]
+                            let finger: [PKTouchPoint]
+                            if let end = action.dragEnd {
+                                guard action.kind == .walkChest, settings.tools.walkToChest,
+                                      abs(end.x - action.point.x) < 0.043, end.y < action.point.y,
+                                      action.point.y-end.y <= 0.055 else { throw PhoneFailure("摇杆范围不正确，已停止") }
+                                let moved = try space.touch(end)
+                                finger = [PKTouchPoint.at(point,offset:0), PKTouchPoint.at(moved,offset:0.065),
+                                          PKTouchPoint.at(moved,offset:0.23)]
+                            } else {
+                                finger = [PKTouchPoint.at(point, offset: 0), PKTouchPoint.at(point, offset: 0.04)]
+                            }
                             let dispatchStart = self.now
-                            let outcome = device.touch([finger], timeout: 2, geometry: geometry)
+                            let outcome = device.gameTouch([finger], timeout: 2, geometry: geometry) {
+                                // 在原生窗口复核之后再查一次前台。期间切走、改设置、超时或停止都不提交触摸。
+                                let front = device.frontBundleID()
+                                let panel = device.displayGeometry()
+                                guard panel.orientation == geometry.orientation, panel.toFixed == geometry.toFixed,
+                                      let finalSpace = try? Self.space(device, panel, pixels) else { return false }
+                                let locked = device.screenLocked()
+                                if settings.tools.waitForSpeech && [.advance,.choose,.hangoutSkip].contains(action.kind),
+                                   speech.state(at:self.now) != .quiet { return false }
+                                if action.kind == .cook && self.now-capturedAt > 0.50 { return false }
+                                return stamp.stillValid(bundle: front, current: finalSpace, generation: device.generation(),
+                                                        now: self.now, locked: locked) && self.valid(revision)
+                            }
+                            if outcome.delivery == .notSent {
+                                if self.now - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
+                                pause("系统未发出点按，等待重新确认游戏画面")
+                                return
+                            }
+                            #if !targetEnvironment(simulator)
+                            // A lost acknowledgment may still mean that the food was consumed.
+                            // Persist only the time, never the food name or screen.
+                            if action.kind == .useFood || action.kind == .recovery {
+                                UserDefaults.standard.set(Date(),forKey:Self.lastFoodKey)
+                            }
+                            #endif
                             guard outcome.delivery == .sent else {
                                 // 回包丢失时不重发，避免双击。
+                                state.failure = .uncertainTouch
                                 throw PhoneFailure("无法确认触摸派发，已停止（\(outcome.code ?? "unknown")）")
                             }
                             state.proposed += 1
                             clearCache()
-                            policy.delivered(action, at: self.now)
+                            // The previous line's silence is not evidence about the next line.
+                            // Require new audio after each delivered dialogue action.
+                            if settings.tools.waitForSpeech && [.advance,.choose,.hangoutSkip].contains(action.kind) {
+                                speech.disarm()
+                            }
+                            nextPolicy.delivered(action, at: self.now)
                             state.touchTime += self.now - dispatchStart
+                            state.lastDecisionMS = Int(1000 * (self.now - loopStart))
                             state.sent += 1
                             state.status = "已发送 · \(action.kind.title)"
                         }
+                        policy = nextPolicy
                         update(state)
                     }
                     // 一轮读屏本身已经较慢时，不再在它之后固定睡 200 ms。
                     let remaining = cadence - (self.now - loopStart)
                     if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
                 }
-                state.status = entered ? "本轮已结束" : "未确认可用的游戏画面"
+                state.status = "已停止"
             } catch {
                 state.status = error.localizedDescription
+                if state.failure == nil { state.failure = state.access == .verified ? .unreadable : .preparation }
             }
         }
     }

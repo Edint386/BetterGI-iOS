@@ -92,7 +92,16 @@ public struct Settings: Codable, Sendable {
     public var choiceEnabled = false
     public var allowedItems = Layout.standard.defaultItems
     public var anchors: [AnchorRole: Anchor] = [:]
+    // 旧版每种图标只保存最近一次的标记。不同画幅的其它标记在此保留。
+    var otherAnchors: [Anchor]?
+    var cloudWorldEnabled: Bool?
+    var betterGIDropsEnabled: Bool?
     public var seconds = 60
+    private var dailyTools: DailyOptions?
+    public var tools: DailyOptions {
+        get { dailyTools ?? DailyOptions() }
+        set { dailyTools = newValue }
+    }
 
     // 0.1.x 存档没有这个可选键。升级后保留原有开关、标记和白名单。
     private var additional: BasicOptions?
@@ -102,7 +111,7 @@ public struct Settings: Codable, Sendable {
     }
 
     /// 分支文字往往很小。开启选择时保留完整内屏行，不降低 OCR 置信度门槛。
-    public var livePixelLimit: Int { dialogueEnabled && choiceEnabled ? 3200 : 1600 }
+    public var livePixelLimit: Int { dialogueEnabled && (choiceEnabled || tools.hangout) ? 3200 : 1600 }
 
     public init() {}
 }

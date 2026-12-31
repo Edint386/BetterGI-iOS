@@ -8,6 +8,11 @@ public struct Anchor: Codable, Sendable {
     public let aspect: Double
     let patch: [Float]
 
+    func supports(_ size: CGSize) -> Bool {
+        let shorter = min(size.width, size.height)
+        return shorter > 0 && abs(max(size.width, size.height) / shorter / aspect - 1) < 0.02
+    }
+
     public init(role: AnchorRole, center: CGPoint, image: CGImage, layout: Layout = .standard) throws {
         let raster = try GrayScreen(image)
         guard layout.area(role).contains(center) else { throw TouchError.outsideArea }
@@ -60,7 +65,7 @@ struct GrayScreen {
     }
 
     func supports(_ anchor: Anchor) -> Bool {
-        abs(Double(width) / Double(height) / anchor.aspect - 1) < 0.02
+        anchor.supports(CGSize(width: width, height: height))
     }
 
     func match(_ anchor: Anchor, layout: Layout, near: Double? = nil) throws -> Bool {
@@ -146,12 +151,12 @@ extension GrayScreen {
 }
 
 extension GrayScreen {
-    func bubbleRows(_ pattern: [UInt8], column: Int, area: CGRect, threshold: Float) -> [CGPoint] {
+    func iconRows(_ pattern: [UInt8], column: Int, area: CGRect, threshold: Float) -> [CGPoint] {
         var rows: [CGPoint] = []
         let lower = Int(area.minY * CGFloat(height)), upper = Int(area.maxY * CGFloat(height))
         for y in stride(from: lower, through: upper, by: 3) {
             if let last = rows.last, CGFloat(y) - last.y * CGFloat(height) < 14 { continue }
-            // 对浅色气泡做完整的图案匹配，图标附近出现抗锯齿或压缩噪声也能找到中心。
+            // 先找浅色笔画，再完整匹配气泡或交互图标。
             let offset = (y - 3) * width + column
             guard data[offset - 2] > 155 || data[offset] > 155 || data[offset + 2] > 155 else { continue }
             let hit = bestMatch(pattern, x: column, y: y, tolerance: 3)

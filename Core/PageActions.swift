@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// 仅在用户已经打开目标页面后检查明确的按钮；不处理通用确认、付款或删除。
 public enum GamePage: String, Sendable {
-    case waypoint, mail, battlePass, expedition, rewards
+    case mapList, waypoint, mail, battlePass, expedition, rewards
 }
 
 enum PageActions {
@@ -17,13 +17,14 @@ enum PageActions {
     static let controls = ["传送", "全部领取", "一键领取", "再次派遣", "重新派遣", "点击空白区域继续", "点击空白处继续", "点击空白处关闭"]
     static let prohibited = ["购买", "充值", "兑换", "支付", "删除", "消耗", "补充", "解锁", "开通", "确认", "确定", "原石", "树脂", "创世结晶"]
 
-    static func identify(_ labels: [Label], options: BasicOptions, threshold: Double) -> GamePage? {
+    static func identify(_ labels: [Label], options: BasicOptions, threshold: Double,
+                         extraReward: Bool = false) -> GamePage? {
         var pages = Set<GamePage>()
         for item in labels where item.confidence >= threshold {
             let text = Detector.clean(item.text)
             let point = item.rect.middle
             if options.teleport && mapHeader.contains(point) &&
-               (text == "传送锚点" || text == "七天神像" || text.hasPrefix("七天神像-")) {
+               (text == "传送锚点" || text == "七天神像" || text.hasPrefix("七天神像-") || text.hasPrefix("七天神像·")) {
                 pages.insert(.waypoint)
             }
             if point.x < 0.45 && header.contains(point) {
@@ -31,7 +32,7 @@ enum PageActions {
                 if options.battlePass && ["纪行", "纪行任务", "大地纪行", "纪行等级"].contains(text) { pages.insert(.battlePass) }
                 if options.expeditions && text == "探索派遣" { pages.insert(.expedition) }
             }
-            if options.hasClaim && rewardHeader.contains(point) && rewardWords.contains(text) &&
+            if (options.hasClaim || extraReward) && rewardHeader.contains(point) && rewardWords.contains(text) &&
                 ((options.expeditions && options.redispatch) || options.dismissRewards) {
                 pages.insert(.rewards)
             }
@@ -42,12 +43,13 @@ enum PageActions {
     static func scan(_ gray: GrayScreen, settings: Settings, layout: Layout,
                      afterClaim: Bool, detailImage: () throws -> CGImage) throws -> Observation? {
         let options = settings.basics
-        guard options.pageActions, gray.hasEdges(in: footer) else { return nil }
+        let extra = afterClaim && options.dismissRewards && (settings.tools.claimAll || settings.tools.dailyReward)
+        guard options.pageActions || extra, gray.hasEdges(in: footer) else { return nil }
         let longScreen = Double(gray.width) / Double(gray.height) >= 1.9
         let mapArea = longScreen ? CGRect(x: 0.66, y: 0, width: 0.34, height: 0.11) : mapHeader
         let mapPossible = options.teleport && gray.hasEdges(in: mapArea)
         let claimPossible = options.hasClaim && gray.hasEdges(in: CGRect(x: 0, y: 0, width: 0.48, height: header.height))
-        let popupPossible = afterClaim && options.hasClaim && (options.dismissRewards || options.redispatch)
+        let popupPossible = afterClaim && (options.hasClaim || extra) && (options.dismissRewards || settings.permitsRepeatExpedition)
             && gray.hasEdges(in: rewardHeader)
         guard mapPossible || claimPossible || popupPossible else { return nil }
         let image = try detailImage()
@@ -64,7 +66,7 @@ enum PageActions {
         // 弹窗只在本轮领取之后查看。打开助手时恰好停在某个弹窗不构成领取证据。
         if popupPossible {
             labels = try readTitle(rewardHeader, vocabulary: rewardWords)
-            page = identify(labels, options: options, threshold: layout.minConfidence)
+            page = identify(labels, options: options, threshold: layout.minConfidence,extraReward:extra)
         }
         if page == nil && mapPossible {
             // 长屏地图的右侧栏较窄。独立裁剪标题以免把地图浮层和标题识别成一行。
@@ -106,8 +108,19 @@ enum PageActions {
     static func decide(_ obs: Observation, settings: Settings, layout: Layout) -> Analysis {
         func stop(_ why: String) -> Analysis { Analysis(observation: obs, action: nil, reason: why) }
         let flags = settings.basics
-        guard let page = obs.page, !obs.hasWorldAnchor, !obs.hasDialogueAnchor,
-              identify(obs.pageLabels, options: flags, threshold: layout.minConfidence) == page else {
+        let extra = obs.page == .rewards && flags.dismissRewards && (settings.tools.claimAll || settings.tools.dailyReward)
+        if obs.page == .mapList {
+            guard flags.teleport, flags.selectTeleportPoint, !obs.hasWorldAnchor, !obs.hasDialogueAnchor,
+                  !obs.hasIntertitle, obs.controls.isEmpty,
+                  let row = CloudMap.topChoice(obs.mapChoices, threshold: layout.minConfidence)
+            else { return stop("等待手动选择传送目标") }
+            return Analysis(observation: obs,
+                            action: Suggestion(.selectWaypoint, label: row.text, point: row.rect.middle, rect: row.rect),
+                            reason: "选择列表中最靠上的可传送目标")
+        }
+        guard let page = obs.page, !obs.hasWorldAnchor, !obs.hasDialogueAnchor, !obs.hasIntertitle,
+              (page == .waypoint && flags.teleport && obs.verifiedMapPanel) ||
+              identify(obs.pageLabels, options: flags, threshold: layout.minConfidence,extraReward:extra) == page else {
             return stop("未确认当前页面")
         }
         if (obs.pageLabels + obs.controls).contains(where: { Detector.containsAny($0.text, prohibited) }) {
@@ -129,7 +142,7 @@ enum PageActions {
             case .expedition where flags.expeditions && ["全部领取", "一键领取"].contains(title) && pt.x < 0.52:
                 kind = .expedition
             case .expedition, .rewards:
-                if flags.expeditions && flags.redispatch && ["再次派遣", "重新派遣"].contains(title)
+                if settings.permitsRepeatExpedition && ["再次派遣", "重新派遣"].contains(title)
                     && (0.45...0.88).contains(pt.x) {
                     kind = .redispatch
                 } else if page == .rewards && flags.dismissRewards

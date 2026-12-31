@@ -22,14 +22,17 @@ public struct DisplayRecovery: Sendable {
     public private(set) var lastReason = ""
     public private(set) var interruptions = 0
     public var isWaiting: Bool { start != nil }
-    private let timeout: TimeInterval
+    private let timeout: TimeInterval?
 
-    public init(timeout: TimeInterval = 8) {
+    public init(timeout: TimeInterval? = nil) {
         self.timeout = timeout
     }
 
     public static func reason(for code: String) -> String? {
         switch code {
+        case "target_interrupted": "游戏暂不在前台"
+        case "settings_changed": "已更新设置"
+        case "no_picture": "暂时没有新画面"
         case "display_changed_during_screenshot", "capture_geometry_changed": "截图期间显示区域变化"
         case "capture_panel_unconfirmed": "系统暂未确认 Duo 面板"
         case "capture_panel_changed": "Duo 面板或方向变化"
@@ -58,7 +61,7 @@ public struct DisplayRecovery: Sendable {
     }
 
     public func expired(at now: TimeInterval) -> Status? {
-        guard let start, now - start >= timeout else { return nil }
+        guard let timeout, let start, now - start >= timeout else { return nil }
         return .stop("\(lastReason)，\(Int(timeout)) 秒内未恢复。请保持全屏横向后重新开始。")
     }
 

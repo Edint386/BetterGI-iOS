@@ -65,12 +65,12 @@ final class BasicsTests: XCTestCase {
     func testNoWorldMarkStillAllowsPageOnly() {
         var s = configured
         s.dialogueEnabled = false
-        let current = s.active(armed: true, duo: false)
+        let current = s.active(armed: true, screen: CGSize(width: 1920, height: 1080))
         XCTAssertFalse(current.needsWorld)
         XCTAssertTrue(current.hasActions)
         XCTAssertTrue(current.basics.teleport)
         XCTAssertTrue(current.basics.mail)
-        XCTAssertTrue(s.active(armed: false, duo: false).needsWorld)
+        XCTAssertTrue(s.active(armed: false, screen: CGSize(width: 1920, height: 1080)).needsWorld)
     }
 
     func testChestAndInvestigationCannotLeakThroughWhitelist() {

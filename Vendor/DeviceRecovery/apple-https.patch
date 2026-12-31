@@ -1,0 +1,11 @@
+--- a/idevice/src/tss.rs
++++ b/idevice/src/tss.rs
+@@ -14,7 +14,7 @@
+ /// TSS client version string sent in requests
+ const TSS_CLIENT_VERSION_STRING: &str = "libauthinstall-1033.0.2";
+ /// Apple's TSS endpoint URL
+-const TSS_CONTROLLER_ACTION_URL: &str = "http://gs.apple.com/TSS/controller?action=2";
++const TSS_CONTROLLER_ACTION_URL: &str = "https://gs.apple.com/TSS/controller?action=2";
+ /// TSS status returned when Apple refuses to sign the requested build for the device.
+ pub const TSS_STATUS_NOT_ELIGIBLE: i32 = 94;
+ const NON_APPLE_REPLY_PREFIX: &str = "non-Apple TSS reply: ";

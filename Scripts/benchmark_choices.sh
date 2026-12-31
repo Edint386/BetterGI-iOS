@@ -21,7 +21,7 @@ else
     test -f "$products/TouchCore.o"
     tmp="$(mktemp -d)"
     trap 'rm -r "$tmp"' EXIT
-    ditto "$products/BetterGITouch_TouchCore.bundle" "$tmp/BetterGITouch_TouchCore.bundle"
+    ditto "$products/BetterGIForiOS_TouchCore.bundle" "$tmp/BetterGIForiOS_TouchCore.bundle"
     sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
     xcrun --sdk iphonesimulator swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios18.0-simulator" \
         -O -I "$products" "$products/TouchCore.o" "$root/Scripts/ChoiceBench.swift" -o "$tmp/choice-bench"

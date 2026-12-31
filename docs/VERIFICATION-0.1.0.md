@@ -46,6 +46,6 @@
 
 ## 设备包
 
-[BetterGITouch-unsigned.ipa](../build/BetterGITouch-0.1.0-unsigned.ipa) 为0.1.0 未签名 iPhone 包。开发者签名和开发者框架是两个独立条件。没有在包内隐藏配对材料或账号。详细流程请看 [使用说明](../README.md)。
+0.1.0 的本地构建产物为未签名 iPhone 包。开发者签名和开发者框架是两个独立条件。没有在包内隐藏配对材料或账号。详细流程请看 [使用说明](GUIDE.md#使用步骤)。
 
 SHA-256 为 `1d70fa904914d8833b2549d692d1598b1399b2857b9cfc55af95445bf00cccc2`。

@@ -1,0 +1,10 @@
+outer investigate firstEligibleFrame 2 medianMs 44.0 调查
+inner investigate firstEligibleFrame 2 medianMs 80.2 调查
+chest chest firstEligibleFrame 2 medianMs 113.9 普通的宝箱
+mixed chest firstEligibleFrame 2 medianMs 91.4 普通的宝箱
+loot pickup firstEligibleFrame 2 medianMs 228.7 流放者之杯
+map selectWaypoint firstEligibleFrame 2 medianMs 262.6 七天神像-冰
+waypoint teleport firstEligibleFrame 2 medianMs 79.4 传送
+guild skip firstEligibleFrame 0 medianMs 137.0 选项文字未确认，等待手动选择
+non-game skip firstEligibleFrame 0 medianMs 148.8 未找到可操作提示
+failures 0

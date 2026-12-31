@@ -1,0 +1,13 @@
+frameworks frameworksReady
+session 1 verified
+session 2 verified
+one-second audio test stopped
+simulated interruption paused; no location request
+audio-live
+background audio 13s
+background audio 22s
+background audio 32s
+background audio 43s
+background audio 53s
+background audio 65s
+PASS stopped, no resource held; background ticks 28

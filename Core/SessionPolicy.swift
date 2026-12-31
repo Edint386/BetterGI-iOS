@@ -29,7 +29,7 @@ public struct SessionPolicy: Sendable {
     }
 
     private let layout: Layout
-    private let settings: Settings
+    private var settings: Settings
     private let armed: Bool
     private var lastStamp: FrameStamp?
     private var previous: Suggestion?
@@ -39,7 +39,13 @@ public struct SessionPolicy: Sendable {
     private var lastAction: TimeInterval = -.infinity
     private var lastIntertitle: TimeInterval = -.infinity
     private var lastChoice: TimeInterval = -.infinity
+    private var lastGuildEntry: TimeInterval = -.infinity
+    private var firstObservation: TimeInterval = 0
+    private var lastKind: ActionKind?
     private var claim: (kind: ActionKind, time: TimeInterval)?
+    private var tasks = TaskState()
+
+    public func context(at now: Double) -> ScanContext { tasks.context(at: now, settings: settings) }
 
     public func awaitingReward(at now: TimeInterval) -> Bool {
         guard let claim else { return false }
@@ -49,41 +55,68 @@ public struct SessionPolicy: Sendable {
     /// 只有系统已确认派发的领取操作才能开启下一步。仅预览、被拒绝和不确定的触摸不算。
     public mutating func delivered(_ action: Suggestion, at time: TimeInterval) {
         guard armed else { return }
+        tasks.delivered(action, at: time)
         switch action.kind {
-        case .mail, .battlePass, .expedition: claim = (action.kind, time)
+        case .mail, .battlePass, .expedition, .daily, .rewardButton: claim = (action.kind, time)
+        case .advance where claim?.kind == .daily && awaitingReward(at: time): break
         default: claim = nil
         }
     }
 
-    public init(settings: Settings, armed: Bool, layout: Layout = .standard) {
+    public init(settings: Settings, armed: Bool, layout: Layout = .standard,
+                lastFoodTime: TimeInterval = -.infinity) {
         self.settings = settings
         self.armed = armed
         self.layout = layout
+        tasks = TaskState(lastFoodTime:lastFoodTime)
     }
 
     /// 异常前的候选帧不参与之后的两帧确认。保留冷却及重复计数。
     public mutating func invalidateFrames() {
+        tasks.interrupt()
         claim = nil
         lastStamp = nil
         consecutive = 0
         emptyFrames = 0
     }
 
-    public mutating func consider(_ analysis: Analysis, stamp: FrameStamp, now: TimeInterval) -> Result {
+    /// 保留点击冷却、已发次数和本轮模式，旧画面和之前的领奖凭据不再有效。
+    public mutating func apply(_ settings: Settings) {
+        self.settings = settings
+        invalidateFrames()
+    }
+
+    public mutating func consider(_ analysis: Analysis, stamp: FrameStamp, now: TimeInterval,
+                                  speech: SpeechState = .unavailable) -> Result {
         let validTime = stamp.capturedAt <= now && now - stamp.capturedAt <= layout.maxAge
         guard stamp.target == settings.region.rawValue, validTime else {
-            consecutive = 0
+            if stamp.target != settings.region.rawValue { invalidateFrames() }
+            else { consecutive = 0; tasks.breakSequence() }
             return .waiting(validTime ? "游戏不在前台" : "已舍弃过期画面")
         }
         if let lastStamp {
             guard stamp.capturedAt > lastStamp.capturedAt else { return .waiting("等待新画面") }
-            if stamp.capturedAt - lastStamp.capturedAt > layout.maxFrameGap || lastStamp.space != stamp.space ||
-                lastStamp.generation != stamp.generation {
+            if lastStamp.space != stamp.space || lastStamp.generation != stamp.generation {
+                invalidateFrames()
+            } else if stamp.capturedAt - lastStamp.capturedAt > layout.maxFrameGap {
+                // A slow OCR pass must not count as two observations. The separately timed
+                // receipt for an already delivered claim survives on the same screen/session.
                 consecutive = 0
+                emptyFrames = 0
+                tasks.breakSequence()
             }
         }
         lastStamp = stamp
-        if !awaitingReward(at: now) || analysis.observation.hasWorldAnchor || analysis.observation.hasDialogueAnchor || analysis.observation.hasIntertitle {
+        // A frame captured during the collection animation cannot authorize a retry,
+        // even if a slow OCR pass happens to finish after the animation has ended.
+        if tasks.waitingForPickupRefresh(capturedAt: stamp.capturedAt) {
+            consecutive = 0
+            return .waiting("等待全拾取结果")
+        }
+        let observed = analysis.observation
+        tasks.observe(observed,at:now)
+        if !awaitingReward(at: now) || observed.hasWorldAnchor ||
+            (observed.hasDialogueAnchor && claim?.kind != .daily) || observed.hasIntertitle {
             claim = nil
         }
         guard let action = analysis.action else {
@@ -96,6 +129,14 @@ public struct SessionPolicy: Sendable {
             return .waiting(analysis.reason)
         }
         emptyFrames = 0
+        if settings.tools.waitForSpeech && [.choose,.advance,.hangoutSkip].contains(action.kind) && speech != .quiet {
+            consecutive = 0
+            return .waiting(speech == .speaking ? "等待对话语音结束" : "等待游戏声音，若共享已停止请重新开始本轮")
+        }
+        if let reason = tasks.reasonToHold(action, settings: settings, now: now) {
+            consecutive = 0
+            return .waiting(reason)
+        }
         if action.kind == .redispatch && claim?.kind != .expedition {
             consecutive = 0
             return .waiting("本轮尚未从派遣页领取，等待手动操作")
@@ -113,17 +154,42 @@ public struct SessionPolicy: Sendable {
             attempts = 0
         }
         previous = action
+        if consecutive == 0 { firstObservation = now }
         consecutive += 1
         // 已确认的普通剧情只点固定安全位置，首帧即可推进。字幕指纹仅用于限制同一句的连续点击。
         let direct = action.kind == .advance && analysis.observation.hasDialogueAnchor &&
             analysis.observation.options.isEmpty && !analysis.observation.hasWorldAnchor
         let black = action.kind == .intertitle && analysis.observation.hasIntertitle
-        guard direct || black || consecutive >= layout.stableFrames else {
+        let obs = analysis.observation
+        // 首帧仅限已核实的云端触屏图标 + 完整字形。手动标记和仅靠 OCR 的弱证据仍须跨帧一致。
+        let cloud = settings.cloudWorldAvailable(on: stamp.space.pixels)
+        let verifiedRow = cloud && settings.usesPreset(.world, for: stamp.space.pixels) &&
+            obs.hasWorldAnchor && !obs.hasDialogueAnchor &&
+            obs.page == nil && !obs.hasIntertitle &&
+            [.chest, .investigate, .pickup].contains(action.kind) &&
+            obs.verifiedWorldRows.contains { $0.rect == action.rect && $0.text == action.label && obs.items.contains($0) } &&
+            Detector.worldAction(obs, settings: settings, layout: layout).action == action
+        let validStack = action.kind == .pickupAll && cloud && settings.canPickAll &&
+            settings.usesPreset(.world, for: stamp.space.pixels) && obs.pickupStack != nil &&
+            Detector.worldAction(obs, settings: settings, layout: layout).action == action
+        let verifiedStack = validStack && obs.pickupStack?.trusted == true
+        let verifiedPanel = cloud && action.kind == .teleport && obs.verifiedWaypoint && obs.verifiedMapPanel &&
+            obs.page == .waypoint && PageActions.decide(obs, settings: settings, layout: layout).action == action
+        let cooking: Bool
+        if action.kind == .cook {
+            guard let gauge = obs.gauge, obs.taskProof == action,
+                  tasks.cooking.triggered(gauge,time:stamp.capturedAt) else { return .waiting("正在跟踪手动烹饪火候") }
+            cooking = true
+        } else { cooking = false }
+        guard direct || black || cooking || verifiedRow || verifiedPanel || verifiedStack || consecutive >= layout.stableFrames else {
             return .waiting("正在复核\(action.kind.title)目标")
         }
         let cooldown: Double
         switch action.kind {
-        case .pickup: cooldown = layout.pickupCooldown
+        case .pickupAll: cooldown = 0.20
+        case .pickup:
+            cooldown = settings.tools.lootMode.usesFastRows && verifiedRow ? 0.16 :
+                (verifiedRow && attempts == 0 ? 0.20 : layout.pickupCooldown)
         case .advance: cooldown = layout.advanceCooldown
         case .intertitle:
             // 进入黑幕后可直接响应；同类黑幕之间仍须间隔 1.2 秒。
@@ -133,11 +199,23 @@ public struct SessionPolicy: Sendable {
             // 选项之间保留 1.5 秒冷却。由普通对白切换到选项时，只等正常的推进间隔。
             guard now - lastChoice >= layout.optionCooldown else { return .waiting("等待选项切换") }
             cooldown = layout.advanceCooldown
-        case .chest, .investigate: cooldown = 0.85
-        case .teleport, .mail, .battlePass, .expedition, .redispatch, .dismissReward: cooldown = 0.8
+        case .chest, .investigate: cooldown = verifiedRow && attempts == 0 ? 0.25 : 0.85
+        case .openExpedition, .daily:
+            guard now - lastGuildEntry >= 4 else { return .waiting("等待探索派遣页面") }
+            cooldown = layout.advanceCooldown
+        case .selectWaypoint:
+            // 上游默认候选稳定 200 ms，再次读到详情页时至少等待 50 ms。始终重新检查当前帧。
+            guard now - firstObservation >= 0.20 else { return .waiting("等待地图选项稳定") }
+            cooldown = 0.20
+        case .teleport: cooldown = lastKind == .selectWaypoint ? 0.05 : 0.8
+        case .mail, .battlePass, .expedition, .redispatch, .dismissReward: cooldown = 0.8
+        case .cook: cooldown = 0.1
+        case .walkChest: cooldown = 1.2
+        default: cooldown = 0.45
         }
         guard now - lastAction >= cooldown else { return .waiting("等待界面更新") }
-        let limit = action.kind.isPageAction || action.kind == .investigate || action.kind == .chest ? 1 : layout.maxTapsPerTarget
+        let limit = action.kind == .walkChest ? 2 :
+            (action.kind.isPageAction || action.kind == .investigate || action.kind == .chest ? 1 : layout.maxTapsPerTarget)
         guard attempts < limit else { return .waiting("同一目标未变化，暂停重复操作") }
         if !armed {
             record(action, at: now)
@@ -146,13 +224,14 @@ public struct SessionPolicy: Sendable {
         // 实际触摸还需要该用户的触屏界面标记。纯文字候选只能在预览模式显示。
         let confirmed: Bool
         switch action.kind {
-        case .pickup:
-            confirmed = settings.pickupEnabled && analysis.observation.hasWorldAnchor
-        case .chest:
-            confirmed = settings.basics.chests && analysis.observation.hasWorldAnchor
-        case .investigate:
-            confirmed = settings.basics.investigate && analysis.observation.hasWorldAnchor
-        case .teleport, .mail, .battlePass, .expedition, .redispatch, .dismissReward:
+        case .pickupAll:
+            confirmed = validStack
+        case .pickup, .chest, .investigate, .interact:
+            confirmed = obs.hasWorldAnchor && !obs.hasDialogueAnchor && obs.page == nil && !obs.hasIntertitle &&
+                Detector.worldAction(obs,settings:settings,layout:layout).action == action
+        case .openExpedition, .daily:
+            confirmed = cloud && CloudInteractions.decideGuild(obs, settings: settings, layout: layout).action == action
+        case .selectWaypoint, .teleport, .mail, .battlePass, .expedition, .redispatch, .dismissReward:
             confirmed = PageActions.decide(analysis.observation, settings: settings, layout: layout).action == action
         case .intertitle:
             confirmed = settings.dialogueEnabled && settings.basics.intertitles && black &&
@@ -160,8 +239,14 @@ public struct SessionPolicy: Sendable {
         case .advance:
             confirmed = settings.dialogueEnabled && analysis.observation.hasDialogueAnchor
         case .choose:
-            confirmed = settings.dialogueEnabled && settings.choiceEnabled &&
-                analysis.observation.hasDialogueAnchor && !analysis.observation.markedOptions.isEmpty
+            confirmed = settings.dialogueEnabled && (settings.choiceEnabled || settings.tools.hangout) &&
+                obs.hasDialogueAnchor && !obs.markedOptions.isEmpty &&
+                Detector.choose(obs,settings:settings,layout:layout).action == action
+        case .hangoutSkip:
+            confirmed = obs.taskProof == action && settings.dialogueEnabled && settings.tools.hangout &&
+                settings.tools.skipHangout && obs.hasDialogueAnchor && !obs.hasWorldAnchor && obs.options.isEmpty
+        default:
+            confirmed = tasks.verified(action,obs:obs,settings:settings,now:now)
         }
         guard confirmed else { return .waiting("需先用本机横屏截图标定对应图标") }
         record(action, at: now)
@@ -170,8 +255,10 @@ public struct SessionPolicy: Sendable {
 
     private mutating func record(_ action: Suggestion, at now: TimeInterval) {
         lastAction = now
+        lastKind = action.kind
         if action.kind == .intertitle { lastIntertitle = now }
         if action.kind == .choose { lastChoice = now }
+        if action.kind == .openExpedition { lastGuildEntry = now }
         attempts += 1
         consecutive = 0
     }

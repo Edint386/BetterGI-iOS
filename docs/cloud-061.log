@@ -1,0 +1,222 @@
+PASS outer png investigate 调查 1300 699
+PASS outer jpeg investigate 调查 1300 699
+PASS outer low investigate 调查 1300 699
+PASS outer left investigate 调查 1296 695
+PASS outer right investigate 调查 1303 702
+PASS inner png investigate 调查 1825 1003
+PASS inner jpeg investigate 调查 1825 1003
+PASS inner low investigate 调查 1825 1003
+PASS inner left investigate 调查 1825 998
+PASS inner right investigate 调查 1830 1008
+PASS chest png chest 普通的宝箱 1905 1003
+PASS chest jpeg chest 普通的宝箱 1905 1003
+PASS chest low chest 普通的宝箱 1905 1003
+PASS chest left chest 普通的宝箱 1905 998
+PASS chest right chest 普通的宝箱 1910 1008
+PASS mixed png chest 普通的宝箱 1905 933
+PASS mixed jpeg chest 普通的宝箱 1905 933
+PASS mixed low chest 普通的宝箱 1905 933
+PASS mixed left chest 普通的宝箱 1905 933
+PASS mixed right chest 普通的宝箱 1910 938
+PASS loot png pickup 流放者之杯 1905 933
+PASS loot jpeg pickup 流放者之杯 1905 933
+PASS loot low pickup 流放者之杯 1905 933
+PASS loot left pickup 流放者之杯 1905 928
+PASS loot right pickup 流放者之杯 1910 938
+PASS list png selectWaypoint 七天神像-冰 2035 1349
+PASS list jpeg selectWaypoint 七天神像-冰 2035 1349
+PASS list low selectWaypoint 七天神像-冰 2035 1349
+PASS list left selectWaypoint 七天神像-冰 2035 1344
+PASS list right selectWaypoint 七天神像-冰 2040 1354
+PASS panel png teleport 传送 2426 1871
+PASS panel jpeg teleport 传送 2426 1871
+PASS panel low teleport 传送 2426 1871
+PASS panel left teleport 传送 2426 1866
+PASS panel right teleport 传送 2431 1876
+PASS outer-no-menu 未找到可操作提示
+PASS outer-no-hud 未找到可操作提示
+PASS outer-no-icon 未找到可操作提示
+PASS outer-no-text 未找到可操作提示
+PASS inner-no-menu 未找到可操作提示
+PASS inner-no-hud 未找到可操作提示
+PASS inner-no-icon 未找到可操作提示
+PASS inner-no-text 未找到可操作提示
+PASS chest-no-menu 未找到可操作提示
+PASS chest-no-hud 未找到可操作提示
+PASS chest-no-icon 未找到可操作提示
+PASS chest-no-text 未找到可操作提示
+PASS mixed-no-menu 未找到可操作提示
+PASS mixed-no-hud 未找到可操作提示
+PASS mixed-no-icon 未找到可操作提示
+PASS mixed-no-text 未找到可操作提示
+PASS loot-no-menu 未找到可操作提示
+PASS loot-no-hud 未找到可操作提示
+PASS loot-no-icon 未找到可操作提示
+PASS loot-no-text 未找到可操作提示
+PASS longer-phrase 未找到可操作提示
+PASS skip-chest 没有符合规则的物品或交互
+PASS second-row 调查
+PASS world-off 没有符合规则的物品或交互
+PASS skip-cup 精锻用良矿
+PASS skip-both 没有符合规则的物品或交互
+PASS personal-only 没有符合规则的物品或交互
+PASS pickup-off 未找到可操作提示
+PASS list-off 未确认当前页面
+PASS detail-only 传送
+PASS teleport-off 未找到可操作提示
+PASS no-statue-row 未确认当前页面
+PASS no-statue-icon 未确认当前页面
+PASS no-statue-label 未确认当前页面
+PASS no-title 未确认当前页面
+PASS no-go 未确认当前页面
+PASS no-pin 未确认当前页面
+RESULT single 35/35, pairs 28/28, controls 37/37
+PASS original 探索派遣 y 0.455 taps 1
+PASS 2853-0.5-0 探索派遣 y 0.455 taps 1
+PASS 2853-0.35-0 探索派遣 y 0.455 taps 1
+PASS 2853-0.85-0 探索派遣 y 0.455 taps 1
+PASS 2853-0.5--3 探索派遣 y 0.455 taps 1
+PASS 2853-0.5-3 探索派遣 y 0.458 taps 1
+PASS 2034-0.5-0 探索派遣 y 0.455 taps 1
+PASS 2034-0.35-0 探索派遣 y 0.455 taps 1
+PASS 2034-0.85-0 探索派遣 y 0.455 taps 1
+PASS 2034-0.5--3 探索派遣 y 0.453 taps 1
+PASS 2034-0.5-3 探索派遣 y 0.458 taps 1
+PASS 1280-0.5-0 探索派遣 y 0.455 taps 1
+PASS 1280-0.35-0 探索派遣 y 0.455 taps 1
+PASS 1280-0.85-0 探索派遣 y 0.455 taps 1
+PASS 1280-0.5--3 探索派遣 y 0.453 taps 1
+PASS 1280-0.5-3 探索派遣 y 0.458 taps 1
+PASS moved--0.07 探索派遣 y 0.385 taps 1
+PASS moved-0.07 探索派遣 y 0.525 taps 1
+PASS moved-0.14 探索派遣 y 0.595 taps 1
+PASS missing-name 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS missing-icon 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS missing-text 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS missing-eye 未找到可操作提示 y 0.000 taps 0
+PASS missing-row 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS duplicate 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS inactive 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS non-game 未找到可操作提示 y 0.000 taps 0
+PASS all-off 凯瑟琳菜单 · 等待手动选择 y 0.000 taps 0
+PASS entry-off 凯瑟琳菜单 · 等待手动选择 y 0.000 taps 0
+PASS pause 凯瑟琳菜单 · 未确认可领取的探索派遣 y 0.000 taps 0
+PASS independent 探索派遣 y 0.455 taps 1
+RESULT guild 31/31
+PASS priority daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-1280-0.35-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-1280-0.5-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-1280-0.8-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-1280-0.5--3.0 daily 0.747 0.312 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-1280-0.5-3.0 daily 0.750 0.318 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2853-0.35-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2853-0.5-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2853-0.8-0.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2853-0.5--3.0 daily 0.749 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2853-0.5-3.0 daily 0.750 0.318 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2034-0.35-0.0 daily 0.747 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2034-0.5-0.0 daily 0.747 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2034-0.8-0.0 daily 0.747 0.315 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2034-0.5--3.0 daily 0.747 0.312 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS scaled-2034-0.5-3.0 daily 0.749 0.318 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS moved--0.05 daily 0.749 0.265 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS moved-0.07 daily 0.749 0.385 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS moved-0.14 daily 0.749 0.455 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS moved-0.21 daily 0.749 0.525 1 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS duplicate skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS gray skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS no-icon skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS no-text skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS no-daily skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS no-name skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS no-eye skip 0.000 0.000 0 未找到可操作提示
+PASS non-game skip 0.000 0.000 0 未找到可操作提示
+PASS pause skip 0.000 0.000 0 每日委托未确认或命中暂停词
+PASS expedition-alone openExpedition 0.699 0.455 1 凯瑟琳菜单 · 已核对派遣图标与黄字
+PASS all-off skip 0.000 0.000 0 凯瑟琳菜单 · 等待手动选择
+PASS exclude pickup 0.668 0.465 2 物品行通过排除名单检查
+PASS exclude-first pickup 0.668 0.532 2 物品行通过排除名单检查
+PASS quick-excluded skip 0.000 0.000 0 没有符合规则的物品或交互
+PASS quick pickup 0.668 0.465 3 物品行通过排除名单检查
+PASS quick-no-npc skip 0.000 0.000 0 没有符合规则的物品或交互
+PASS batch-original pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2853-0.35-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2853-0.5-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2853-0.8-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2853-0.5-2.0 pickupAll 0.670 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2853-0.5--2.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2034-0.35-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2034-0.5-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2034-0.8-0.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2034-0.5-2.0 pickupAll 0.668 0.414 1 已核对连续掉落行，点首行上方一次
+PASS batch-2034-0.5--2.0 pickupAll 0.667 0.412 1 已核对连续掉落行，点首行上方一次
+PASS batch-near pickupAll 0.668 0.424 1 已核对连续掉落行，点首行上方一次
+PASS batch-high pickupAll 0.668 0.400 1 已核对连续掉落行，点首行上方一次
+PASS batch-interactions skip 0.000 0.000 0 没有符合规则的物品或交互
+PASS batch-hud-missing skip 0.000 0.000 0 未找到可操作提示
+PASS batch-single pickup 0.668 0.532 3 物品行通过排除名单检查
+PASS batch-skip-first pickup 0.668 0.532 3 物品行通过排除名单检查
+PASS batch-exclusions pickup 0.668 0.465 3 物品行通过排除名单检查
+PASS batch-skip-both skip 0.000 0.000 0 没有符合规则的物品或交互
+PASS menu openMenu 0.037 0.045 1 本轮打开一次派蒙菜单，等待确认邮件入口
+PASS pass openPass 0.754 0.045 1 已匹配大世界纪行图标
+PASS bag openBag 0.905 0.045 1 已匹配背包图标，等待核对食物
+PASS chest-in-reach chest 0.668 0.465 1 识别到大世界交互 · 普通的宝箱
+PASS nearby-icon walkChest 0.156 0.807 1 已确认宝箱标记、距离和摇杆，只向前短推一次
+PASS no-distance skip 0.000 0.000 0 未找到可操作提示
+PASS no-stick skip 0.000 0.000 0 未找到可操作提示
+PASS no-chest-symbol skip 0.000 0.000 0 未找到可操作提示
+PASS no-hud skip 0.000 0.000 0 未找到可操作提示
+RESULT daily 64/64
+PASS 2 named 0.668 0.414 taps [1]
+PASS 3 named 0.668 0.382 taps [1]
+PASS 4 named 0.668 0.347 taps [1]
+PASS 5 named 0.668 0.311 taps [1]
+PASS 6 named 0.668 0.279 taps [1]
+PASS 2 colored 0.656 0.414 taps [2]
+PASS 3 colored 0.656 0.378 taps [2]
+PASS 4 colored 0.656 0.347 taps [2]
+PASS 5 colored 0.656 0.311 taps [2]
+PASS 6 colored 0.656 0.279 taps [2]
+PASS mixed interactions with captions 物品名称与白名单完全匹配
+PASS mixed interactions icons only 物品名称与白名单完全匹配
+RESULT stacks 12 / 12
+PASS 0 daily daily 凯瑟琳菜单 · 委托图标与黄色领奖文字已确认
+PASS 1 dismissReward dismissReward 页面标题和按钮已同时确认
+PASS 2 closePage closePage 近期剧情中的书页或信息弹窗
+PASS 3 rewardButton rewardButton 核实奖励页面和领取按钮
+PASS 4 selectMaterial selectMaterial 选择唯一允许的任务物品 薄荷
+PASS 5 placeMaterial placeMaterial 放入本轮选择的 薄荷
+PASS 6 submitMaterial submitMaterial 本轮已放入 薄荷 并核实数量
+PASS 7 duration duration 选择 12 小时的派遣时长
+PASS 8 expeditionSlot expeditionSlot 打开派遣角色列表
+PASS 9 member member 选择优先名单中的空闲角色
+PASS 10 sendExpedition sendExpedition 已确认本轮角色和 12 小时
+PASS 11 selectFood selectFood 选择指定食物，尚未使用
+PASS 12 useFood useFood 已核对背包中指定的食物 甜甜花酿鸡
+PASS 13 negative 未找到可操作提示
+PASS 14 negative 本页含有付费、自选或其他确认，等待手动领取
+PASS 15 negative 未找到可操作提示
+PASS 16 negative 仅自动交付一件名单内物品，当前内容未确认
+PASS 21 negative 未找到可操作提示
+PASS 22 negative 未找到可操作提示
+PASS gauge [TouchCore.ActionKind.cook]
+HUD 0 SkillReading(skill: Optional(8.2), burst: Optional(12.0))
+HUD 1 SkillReading(skill: Optional(7.2), burst: Optional(11.0))
+PASS skill timers
+PASS recovery HP, button, cooldown and negative cases
+route 邀约路线 · 唯一匹配 邀约路线匹配到多行，等待手动选择 邀约路线 · 唯一匹配 lines 2
+PASS hangout markers, left/right, conflict and absent icons
+PASS HUD, menu, mail, claim, HUD, pass, claim, no repeated entry
+Failures []
+outer investigate firstEligibleFrame 1 medianMs 76.7 调查
+inner investigate firstEligibleFrame 1 medianMs 133.6 调查
+chest chest firstEligibleFrame 1 medianMs 179.9 普通的宝箱
+mixed chest firstEligibleFrame 1 medianMs 180.7 普通的宝箱
+loot pickup firstEligibleFrame 1 medianMs 169.8 流放者之杯
+map selectWaypoint firstEligibleFrame 2 medianMs 203.3 七天神像-冰
+waypoint teleport firstEligibleFrame 1 medianMs 127.1 传送
+guild openExpedition firstEligibleFrame 2 medianMs 11.0 探索派遣
+non-game skip firstEligibleFrame 0 medianMs 203.2 未找到可操作提示
+failures 0
+云原神本地回放通过

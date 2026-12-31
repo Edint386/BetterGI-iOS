@@ -1,0 +1,81 @@
+original-9420 advance 144.15ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9420 advance 11.94ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9420 advance 12.50ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9420 advance 11.94ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9421 advance 96.89ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9421 advance 8.48ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9421 advance 11.75ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9421 advance 13.80ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9423 advance 156.65ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9423 advance 16.70ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9423 advance 23.62ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9423 advance 18.66ms Duo 剧情 · 已识别眼睛图标，未见分支
+original-9424 advance 239.51ms Duo 剧情 · 已识别眼睛图标，未见分支
+jpeg-9424 advance 17.67ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-tip-9424 advance 25.92ms Duo 剧情 · 已识别眼睛图标，未见分支
+offset-9424 advance 25.84ms Duo 剧情 · 已识别眼睛图标，未见分支
+hidden-list advance 21.55ms Duo 剧情 · 已识别眼睛图标，未见分支
+no-eye hold 21.48ms 等待剧情画面
+transition hold 178.72ms 剧情过渡，等待首字
+desktop-dialog_scene hold 3320.23ms 等待剧情画面
+desktop-login_gate hold 90.27ms 等待剧情画面
+desktop-pickup_prompt hold 86.56ms 等待剧情画面
+branch 有剧情选项，等待手动选择
+branch 有剧情选项，等待手动选择
+branch 有剧情选项，等待手动选择
+RESULT positive 17/17, unexpected 0/8, progressive [1, 2, 3, 4, 5, 6, 7, 8], first [1, 1, 1, 1], median 57.28ms
+INTERTITLE original 黑幕旁白 · 已确认中央白字与继续提示 true
+INTERTITLE jpeg 黑幕旁白 · 已确认中央白字与继续提示 true
+INTERTITLE shift 黑幕旁白 · 已确认中央白字与继续提示 true
+INTERTITLE no-prompt 等待剧情画面 false
+INTERTITLE no-body 等待剧情画面 false
+INTERTITLE loading 等待剧情画面 false
+
+SAMPLE option
+png choose 0.7109 0.7395 (转动花瓶。 100
+jpg0.5 choose 0.7106 0.7395 (转动花瓶。 100
+jpg0.45 choose 0.7106 0.7394 (转动花瓶。 100
+jpg0.55 choose 0.7106 0.7395 (转动花瓶。 100
+jpg0.7 choose 0.7109 0.7395 (转动花瓶。 100
+jpg0.85 choose 0.7109 0.7395 (转动花瓶。 100
+jpg0.35 choose 0.7106 0.7395 (转动花瓶。 100
+shift-4 choose 0.7095 0.7415 (转动花瓶。 100
+shift-2 choose 0.7133 0.7403 (转动花瓶。 100
+shift-1 choose 0.7106 0.7401 (转动花瓶。 100
+shift1 choose 0.7113 0.7390 (转动花瓶。 100
+shift2 choose 0.7188 0.7389 (转动花瓶。) 100
+shift4 choose 0.7123 0.7375 (转动花瓶。 100
+RESULT choose 13/13 · pairs 12/12 · manual 13/13
+2034×1398-0.5 choose 0.7106 0.7392 (转动花瓶。 100
+2034×1398-0.85 choose 0.7105 0.7392 (转动花瓶。 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1902×1338-0.5 choose 0.7186 0.7404 (转动花瓶。) 100
+1902×1338-0.85 choose 0.7182 0.7399 (转动花瓶。) 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1427×1004-0.5 choose 0.7188 0.7416 (转动花瓶。) 100
+1427×1004-0.85 choose 0.7182 0.7416 (转动花瓶。) 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+SAMPLE option
+png choose 0.7539 0.7394 (先跟着娜斯佳走吧。) 100
+jpg0.5 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 100
+jpg0.45 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 100
+jpg0.55 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 100
+jpg0.7 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 100
+jpg0.85 choose 0.7540 0.7394 (先跟着娜斯佳走吧。) 100
+jpg0.35 choose 0.7539 0.7402 (先跟着娜斯佳走吧。) 100
+shift-4 choose 0.7524 0.7413 (先跟着娜斯佳走吧。) 100
+shift-2 choose 0.7536 0.7405 (先跟着娜斯佳走吧。) 100
+shift-1 choose 0.7540 0.7399 (先跟着娜斯佳走吧。) 100
+shift1 choose 0.7543 0.7387 (先跟着娜斯佳走吧。) 100
+shift2 choose 0.7552 0.7385 (先跟着娜斯佳走吧。) 100
+shift4 choose 0.7556 0.7380 (先跟着娜斯佳走吧。) 100
+RESULT choose 13/13 · pairs 12/12 · manual 13/13
+2034×1398-0.5 choose 0.7557 0.7409 (先跟着娜斯佳走吧。) 100
+2034×1398-0.85 choose 0.7557 0.7418 先跟着娜斯佳走吧。) 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1902×1338-0.5 choose 0.7543 0.7414 (先跟着娜斯佳走吧。) 100
+1902×1338-0.85 choose 0.7543 0.7414 (先跟着娜斯佳走吧。) 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2
+1427×1004-0.5 choose 0.7557 0.7417 (先跟着娜斯佳走吧。) 100
+1427×1004-0.85 choose 0.7551 0.7417 (先跟着娜斯佳走吧。) 100
+RESULT choose 2/2 · pairs 1/1 · manual 2/2

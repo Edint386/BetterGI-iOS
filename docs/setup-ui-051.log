@@ -1,0 +1,4 @@
+Test Case '-[TouchUITests.TouchUITests testBasicControlsAndPersistence]' passed (59.494 seconds).
+Test Case '-[TouchUITests.TouchUITests testCloudPresetOnDuo]' passed (28.169 seconds).
+Test Case '-[TouchUITests.TouchUITests testFirstLaunchAndBackgroundPreferences]' passed (57.464 seconds).
+** TEST SUCCEEDED **

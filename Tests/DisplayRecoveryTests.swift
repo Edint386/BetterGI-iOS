@@ -33,7 +33,7 @@ final class DisplayRecoveryTests: XCTestCase {
     }
 
     func testOldFramesCannotResumeAndDeadlineDoesNotSlide() throws {
-        var r = DisplayRecovery()
+        var r = DisplayRecovery(timeout: 8)
         _ = r.interrupt("capture_panel_changed", now: 0)
         XCTAssertNotEqual(r.accept(try stamp(0.1), orientation: 3, now: 3), .ready)
         XCTAssertNotEqual(r.accept(try stamp(3.1), orientation: 3, now: 3.2), .ready)

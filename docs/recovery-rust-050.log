@@ -1,0 +1,10 @@
+running 7 tests
+test restore::tests::authorization_and_network_errors_do_not_erase_pairing ... ok
+test pair::tests::rejects_other_devices_before_pairing ... ok
+test image::tests::no_untrusted_paths_or_bad_manifests ... ok
+test tests::cancellation_and_input_checks_precede_network ... ok
+test pair::tests::rejects_partial_and_malformed_records ... ok
+test image::tests::check_xcode_image ... ok
+test tests::cancelled_pairing_drops_the_listener_without_publishing_or_saving ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s

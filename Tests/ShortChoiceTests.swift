@@ -56,6 +56,23 @@ final class ShortChoiceTests: XCTestCase {
         XCTAssertNil(mark([text("()。")], []))
     }
 
+    func testSplitClosingMarkRequiresAdjacentGlyphAndIdenticalFullReread() {
+        let a = text("(转动花瓶。",1)
+        let b = Label("）",0.5,CGRect(x:0.773,y:0.728,width:0.008,height:0.021))
+        let full = text("（转动花瓶。）",1)
+        XCTAssertEqual(mark([b,a],[full]),full)
+        XCTAssertNil(mark([a,b],[]))
+        XCTAssertNil(mark([a,b],[a]))
+        XCTAssertNil(mark([a,b],[text("（转动花瓶。）",0.3)]))
+        XCTAssertNil(mark([a,b],[text("（转动另一个花瓶。）",1)]))
+        XCTAssertNil(mark([a,Label("）",1,b.rect.offsetBy(dx:0.03,dy:0))],[full]))
+        XCTAssertNil(mark([a,Label("）",1,b.rect.offsetBy(dx:0,dy:0.03))],[full]))
+        XCTAssertNil(mark([a,Label("1",1,b.rect)],[full]))
+        var s = settings
+        s.basics.pauseWords = ["花瓶"]
+        XCTAssertNil(mark([a,b],[full],config:s))
+    }
+
     func testRecheckKeepsTheFullRowUnlessParenthesesEncloseTheText() {
         let size = CGSize(width: 2853, height: 2007)
         let row = CGRect(x: 0.659, y: 0.716, width: 0.321, height: 0.044)

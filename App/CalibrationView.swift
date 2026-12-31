@@ -17,6 +17,11 @@ struct CalibrationView: View {
     @State private var demo = false
     @State private var errorMessage: String?
 
+    private var displayedSize: CGSize {
+        guard let image, !demo else { return run.screenSize }
+        return CGSize(width: image.width, height: image.height)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -32,10 +37,10 @@ struct CalibrationView: View {
                         HStack {
                             Text(demo ? "模拟画面" : "横屏原图").font(.headline)
                             Spacer()
-                            if role != .world && run.duoPreset {
+                            if !demo && run.settings.usesPreset(role, for: displayedSize) {
                                 Label("已用 Duo 预设", systemImage: "checkmark.circle.fill")
                                     .font(.caption.weight(.medium)).foregroundStyle(Color.jade)
-                            } else if run.settings.anchors[role] != nil {
+                            } else if !demo && run.settings.manualAnchor(role, for: displayedSize) != nil {
                                 Label("已标定", systemImage: "checkmark.circle.fill")
                                     .font(.caption.weight(.medium)).foregroundStyle(Color.jade)
                             }
@@ -100,9 +105,9 @@ struct CalibrationView: View {
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
                     }
-                    if run.settings.anchors[role] != nil {
-                        Button("清除此项标记", role: .destructive) {
-                            run.settings.anchors[role] = nil
+                    if !demo && run.settings.manualAnchor(role, for: displayedSize) != nil {
+                        Button("清除该画幅的标记", role: .destructive) {
+                            run.settings.removeAnchor(role, for: displayedSize)
                             if let image { inspect(image) }
                         }.frame(maxWidth: .infinity)
                     }
@@ -111,7 +116,6 @@ struct CalibrationView: View {
                 }.padding(18).frame(maxWidth: 700)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .disabled(run.state.running)
             .navigationTitle("截图标定")
             .fileImporter(isPresented: $showFile, allowedContentTypes: [.image]) { result in
                 do {
@@ -149,7 +153,7 @@ struct CalibrationView: View {
     private func save(_ point: CGPoint, image: CGImage) {
         do {
             let anchor = try TouchCore.Anchor(role: role, center: point, image: image)
-            if !demo { run.settings.anchors[role] = anchor }
+            if !demo { run.settings.saveAnchor(anchor) }
             inspect(image, sampleAnchor: demo ? anchor : nil)
         } catch { errorMessage = error.localizedDescription }
     }

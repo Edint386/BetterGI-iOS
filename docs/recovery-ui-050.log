@@ -1,0 +1,16 @@
+Duo iOS 27.2 · 完整回归，云原神设置首屏调整前
+Test Case '-[TouchUITests.TouchUITests testBasicControlsAndPersistence]' passed (68.917 seconds).
+Test Case '-[TouchUITests.TouchUITests testBrandAndCatalog]' passed (101.517 seconds).
+Test Case '-[TouchUITests.TouchUITests testCloudPresetOnDuo]' failed (97.983 seconds).
+Test Case '-[TouchUITests.TouchUITests testFirstLaunchAndBackgroundPreferences]' passed (122.944 seconds).
+Test Case '-[TouchUITests.TouchUITests testPhoneRecoveryWithoutAConnection]' passed (56.744 seconds).
+Test Case '-[TouchUITests.TouchUITests testPreparedPhoneOffersDirectVerificationBeforePairing]' passed (72.173 seconds).
+Test Case '-[TouchUITests.TouchUITests testPreparedSimulatorGuidance]' passed (28.616 seconds).
+Test Case '-[TouchUITests.TouchUITests testPreviewOnly]' passed (26.449 seconds).
+Executed 8 tests, with 1 failure (0 unexpected) in 575.343 (575.431) seconds
+
+Duo iOS 27.2 · 调整后复测云原神和手机恢复入口
+Test Case '-[TouchUITests.TouchUITests testCloudPresetOnDuo]' passed (34.291 seconds).
+Test Case '-[TouchUITests.TouchUITests testPhoneRecoveryWithoutAConnection]' passed (41.313 seconds).
+Test Case '-[TouchUITests.TouchUITests testPreparedPhoneOffersDirectVerificationBeforePairing]' passed (51.290 seconds).
+Executed 3 tests, with 0 failures (0 unexpected) in 126.894 (126.941) seconds

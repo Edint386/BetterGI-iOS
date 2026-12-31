@@ -1,0 +1,10 @@
+outer investigate firstEligibleFrame 1 medianMs 41.3 调查
+inner investigate firstEligibleFrame 1 medianMs 77.4 调查
+chest chest firstEligibleFrame 1 medianMs 84.1 普通的宝箱
+mixed chest firstEligibleFrame 1 medianMs 84.2 普通的宝箱
+loot pickup firstEligibleFrame 1 medianMs 84.9 流放者之杯
+map selectWaypoint firstEligibleFrame 2 medianMs 81.2 七天神像-冰
+waypoint teleport firstEligibleFrame 1 medianMs 78.2 传送
+guild openExpedition firstEligibleFrame 2 medianMs 5.2 探索派遣
+non-game skip firstEligibleFrame 0 medianMs 337.4 未找到可操作提示
+failures 0

@@ -45,6 +45,9 @@ guard !paths.isEmpty else {
     exit(2)
 }
 var settings = Settings()
+if ProcessInfo.processInfo.environment["CLOUD"] == "1" {
+    settings.region = .chinaCloud
+}
 settings.choiceEnabled = ProcessInfo.processInfo.environment["CHOOSE"] == "1"
 settings.dialogueEnabled = ProcessInfo.processInfo.environment["PICK_ONLY"] != "1"
 if pagesOnly {
@@ -58,7 +61,7 @@ if pagesOnly {
     settings.basics.dismissRewards = true
 }
 if ProcessInfo.processInfo.environment["WORLD_TOOLS"] == "1" {
-    settings.basics.chests = true
+    settings.basics.chests = ProcessInfo.processInfo.environment["NO_CHEST"] != "1"
     settings.basics.investigate = true
 }
 var failed = false

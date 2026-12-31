@@ -36,7 +36,7 @@ struct InnerScreen: Decodable {
         let area = layout.rect(optionRegion)
         // 选项优先。即使继续标记仍停留在动画里，也不会覆盖选项。
         let column = Int((Double(bubbleX) * Double(gray.width) / 569).rounded())
-        let rows = gray.bubbleRows(bubble, column: column + offset, area: area, threshold: minBubbleScore)
+        let rows = gray.iconRows(bubble, column: column + offset, area: area, threshold: minBubbleScore)
         if rows.isEmpty {
             guard let signature = gray.captionSignature(in: text) else {
                 return Analysis(observation: obs, action: nil, reason: "剧情过渡，等待首字")
@@ -45,7 +45,7 @@ struct InnerScreen: Decodable {
             let action = Suggestion(.advance, label: "普通对白", point: point, rect: text, identity: signature)
             return Analysis(observation: obs, action: action, reason: "Duo 剧情 · 已识别眼睛图标，未见分支")
         }
-        guard settings.choiceEnabled else {
+        guard settings.choiceEnabled || settings.tools.hangout else {
             return Analysis(observation: obs, action: nil, reason: "有剧情选项，等待手动选择")
         }
         // 只在确实存在分支时解码高清图并做 OCR。普通对白不调用 Vision。
@@ -56,7 +56,9 @@ struct InnerScreen: Decodable {
             let row = CGRect(x: left, y: center.y - 0.022, width: area.maxX - left, height: 0.044)
             let primary = try Detector.read(image, in: row)
             let secondary: [Label]
-            if primary.isEmpty {
+            if Self.splitBracket(primary) != nil {
+                secondary = try Detector.read(image, in: row.insetBy(dx: 0, dy: -0.002))
+            } else if primary.isEmpty {
                 secondary = try Detector.read(image, in: row.insetBy(dx: 0, dy: -0.005))
             } else if primary.count == 1, let label = primary.first, label.confidence < layout.minConfidence {
                 let retry = Self.retryRegion(row, label: label, size: CGSize(width: image.width, height: image.height))
@@ -87,10 +89,31 @@ struct InnerScreen: Decodable {
         return row.insetBy(dx: 0, dy: 0.001)
     }
 
+    /// A compressed right parenthesis can form a separate Vision observation.
+    /// Only re-read this case when it touches the matching row and there are no other fragments.
+    static func splitBracket(_ labels: [Label]) -> Label? {
+        guard labels.count == 2 else { return nil }
+        let pair = labels.sorted { $0.rect.minX < $1.rect.minX }
+        let body = pair[0], suffix = pair[1]
+        let t = Detector.clean(body.text)
+        guard t.first == "(", !t.contains(")"), !Detector.optionKey(t).isEmpty,
+              Detector.clean(suffix.text) == ")", suffix.rect.width < 0.020,
+              (-0.003...0.010).contains(suffix.rect.minX - body.rect.maxX),
+              abs(suffix.rect.midY - body.rect.midY) < 0.007 else { return nil }
+        return Label(t + ")", min(body.confidence,suffix.confidence), body.rect.union(suffix.rect))
+    }
+
     static func optionLabel(_ primary: [Label], _ secondary: [Label], center: CGPoint,
                             settings: Settings, layout: Layout) -> Label? {
-        guard primary.count <= 1, secondary.count <= 1 else { return nil }
-        let rows = primary + secondary
+        guard secondary.count <= 1 else { return nil }
+        let rows: [Label]
+        if primary.count > 1 {
+            guard let joined = splitBracket(primary), let other = secondary.first,
+                  other.confidence >= layout.minConfidence, Detector.clean(other.text) == joined.text else { return nil }
+            rows = [joined,other]
+        } else {
+            rows = primary + secondary
+        }
         guard let best = rows.max(by: { $0.confidence < $1.confidence }),
               best.confidence >= layout.minConfidence else { return nil }
         let key = Detector.optionKey(best.text)

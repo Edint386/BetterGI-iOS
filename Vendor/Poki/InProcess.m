@@ -1789,8 +1789,13 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
     return [self touch:fingers timeout:timeout geometry:geometry session:nil generation:0 lockDisplay:nil check:nil];
 }
 
+- (PKOutcome *)gameTouch:(NSArray<NSArray<PKTouchPoint *> *> *)fingers timeout:(double)timeout
+                geometry:(PKDisplayGeometry)geometry valid:(BOOL (NS_NOESCAPE ^)(void))valid {
+    return [self touch:fingers timeout:timeout geometry:geometry session:nil generation:0 lockDisplay:nil check:valid];
+}
+
 - (PKOutcome *)touch:(NSArray<NSArray<PKTouchPoint *> *> *)fingers timeout:(double)timeout geometry:(PKDisplayGeometry)geometry
-             session:(id)session generation:(uint64_t)generation lockDisplay:(NSNumber *)lockDisplay check:(BOOL (^)(void))check {
+             session:(id)session generation:(uint64_t)generation lockDisplay:(NSNumber *)lockDisplay check:(BOOL (NS_NOESCAPE ^)(void))check {
     NSString *workspaceFailure = [self validateSelectedPane];
     if (workspaceFailure) return [PKOutcome delivery:PKDeliveryNotSent code:@"split_view_changed" detail:workspaceFailure];
     PKWorkspace *workspace = self.selectedWorkspace;
@@ -1808,7 +1813,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 if (!CGRectContainsPoint(frame.CGRectValue, point.point))
                     return [PKOutcome delivery:PKDeliveryNotSent code:@"outside_target_pane" detail:nil];
     }
-    [self forgetFrontKeepingControls:!check];
+    [self forgetFrontKeepingControls:!lockDisplay];
     if (!session) {
         PKOutcome *refused;
         session = [self current:&generation outcome:&refused];
@@ -1859,7 +1864,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
         [path liftUpAtOffset:finger.lastObject.offset];
         [record addPointerEventPath:path];
     }
-    if (!check && !PKIsDuo() && !geometry.routesDisplay) {
+    if (!lockDisplay && !PKIsDuo() && !geometry.routesDisplay) {
         PKDisplayGeometry current = self.sampleTargetDisplay;
         CGRect viewport;
         BOOL confirmed;
@@ -1900,7 +1905,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
         return [PKOutcome delivery:PKDeliveryNotSent code:@"split_view_changed" detail:@"the display changed before dispatch"];
     SRActionContext *context = [self contextFor:session generation:generation];
     NSError *error;
-    if (check && !check()) return [PKOutcome delivery:PKDeliveryNotSent code:@"lock_input_stopped" detail:nil];
+    if (check && !check()) return [PKOutcome delivery:PKDeliveryNotSent code:@"game_frame_invalidated" detail:nil];
     if (![context commit:&error]) return [PKOutcome delivery:PKDeliveryNotSent code:error.localizedDescription detail:nil];
     NSTimeInterval started = NSProcessInfo.processInfo.systemUptime;
     [context beginReply];
@@ -2012,12 +2017,29 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
 }
 
 - (nullable NSData *)screenshot:(NSString **)code refreshViewport:(BOOL)refreshViewport observation:(NSDictionary **)observation {
+    return [self screenshot:code refreshViewport:refreshViewport observation:observation game:nil capturedAt:NULL];
+}
+
+- (nullable NSData *)gameScreenshotForBundle:(NSString *)bundle capturedAt:(NSTimeInterval *)capturedAt code:(NSString **)code {
+    if (!bundle.length || self.screenLocked || self.isPokiSceneVisible || self.hasSelectedPane || self.hasDuoCompanionTask) {
+        if (code) *code = @"target_interrupted";
+        return nil;
+    }
+    return [self screenshot:code refreshViewport:YES observation:NULL game:bundle capturedAt:capturedAt];
+}
+
+- (nullable NSData *)screenshot:(NSString **)code refreshViewport:(BOOL)refreshViewport
+                    observation:(NSDictionary **)observation game:(NSString *)game capturedAt:(NSTimeInterval *)capturedAt {
     uint64_t targetRequest = 0;
     @try {
         NSTimeInterval started = NSProcessInfo.processInfo.systemUptime;
         PKWorkspace *selected = self.selectedWorkspace;
         PKDuoCompanionTask *companionTask = self.duoCompanionTask;
         PKDisplayGeometry geometry = refreshViewport ? self.sampleTargetDisplay : self.displayGeometry;
+        if (game && (selected || companionTask || !CGRectIsNull(geometry.peer))) {
+            if (code) *code = @"target_interrupted";
+            return nil;
+        }
         BOOL single = !PKIsDuo() && !geometry.routesDisplay;
         if (single) {
             @synchronized (self) {
@@ -2054,12 +2076,16 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
             // without recursively starting another readiness check.
             session = [_sessions prepare:NULL];
             generation = _sessions.generation;
-            if (![self refreshDuoFullScreenGeometryForSession:session generation:generation error:code]) return nil;
+            if (![self refreshDuoFullScreenGeometryForSession:session generation:generation error:code game:game]) return nil;
             sceneRevBefore = self.sceneDisplayGeometry.orientationRevision;
             geometry = self.displayGeometry;
         }
 #endif
         NSDictionary *workspaceFront = nil;
+        if (game && !request && ![[self frontBundleID] isEqualToString:game]) {
+            if (code) *code = @"target_interrupted";
+            return nil;
+        }
         if (selected && refreshViewport && ![self sharedFront:&workspaceFront ax:NULL code:code]) return nil;
         NSValue *heldPane = nil;
         if (!refreshViewport && !CGRectIsNull(geometry.peer)) {
@@ -2093,6 +2119,8 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
         // picture was a 190 KB PNG at ~220 ms.)
         NSData *picture = nil;
         NSString *kind = @"png";
+        // Expiry starts at the actual capture request, not during earlier app/window queries.
+        if (capturedAt) *capturedAt = NSProcessInfo.processInfo.systemUptime;
         // Three misses in a row and the daemon is not asked again in this process.
         static int daemonMisses = 0;
         if (daemonMisses < 3) {
@@ -2135,6 +2163,13 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 viewport = [self noteViewport:CGRectNull confirmedPane:workspaceFront[@"pane"] geometry:geometry];
             } else if (refreshViewport) {
                 BOOL reuseViewport = NO;
+                if (game && request && CGRectIsNull(geometry.peer)) {
+                    // This Duo request has already read the current full-screen Window from AX.
+                    // A second root lookup here computes the same null viewport. The second
+                    // independent panel/bundle check after reading the image remains mandatory.
+                    viewport = [self noteViewport:CGRectNull confirmedPane:nil geometry:geometry];
+                    reuseViewport = YES;
+                }
                 if (!PKIsDuo() && CGRectIsNull(geometry.peer)) {
                     @synchronized (self) {
                         if (_viewportNoted && _viewportInputs == inputs) {
@@ -2166,7 +2201,11 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 if (code) *code = @"target_pane_unconfirmed";
                 return nil;
             }
-            if (PKIsDuo() && CGRectIsNull(viewport) && !geometry.routesDisplay) return picture;
+            if (PKIsDuo() && CGRectIsNull(viewport) && !geometry.routesDisplay) {
+                if (!game) return picture;
+                if (code) *code = @"capture_panel_unconfirmed";
+                return nil;
+            }
             NSData *cropped = PKCropped(picture, CGRectIsNull(viewport) ? geometry.bounds : viewport, geometry, screen);
             if (!cropped) {
                 if (code) *code = @"screenshot_does_not_match_active_display";
@@ -2191,8 +2230,8 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
                 }
             } else if (geometry.routesDisplay && [screen respondsToSelector:@selector(displayID)]) {
                 if (request) {
-                    if (![self refreshDuoFullScreenGeometryForSession:session generation:generation error:code]) {
-                        if (code) *code = @"capture_panel_unconfirmed";
+                    if (![self refreshDuoFullScreenGeometryForSession:session generation:generation error:code game:game]) {
+                        if (code && ![*code isEqualToString:@"target_interrupted"]) *code = @"capture_panel_unconfirmed";
                         return nil;
                     }
                     PKDisplayGeometry confirmed = self.displayGeometry;
@@ -2218,6 +2257,11 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
             if (cropped && observation && companion && [workspaceFront[@"bundleId"] length] &&
                 [workspaceFront[@"pokiPane"] length] && [workspaceFront[@"identity"] isEqualToString:selected.identity]) {
                 *observation = @{@"identity": selected.identity, @"bundleId": workspaceFront[@"bundleId"], @"pokiPane": workspaceFront[@"pokiPane"]};
+            }
+            if (game && (self.screenLocked || self.isPokiSceneVisible || self.hasSelectedPane || self.hasDuoCompanionTask ||
+                         !CGRectIsNull(viewport) || (!request && ![[self frontBundleID] isEqualToString:game]))) {
+                if (code) *code = @"target_interrupted";
+                return nil;
             }
             return cropped;
         }
@@ -2763,6 +2807,11 @@ static const int PKFrontKey = -1;
 // screen. Obtain the current window and its signed interface orientation on the existing
 // XCTest session. Width and height alone cannot distinguish the two landscape directions.
 - (BOOL)refreshDuoFullScreenGeometryForSession:(id)session generation:(uint64_t)generation error:(NSString **)code {
+    return [self refreshDuoFullScreenGeometryForSession:session generation:generation error:code game:nil];
+}
+
+- (BOOL)refreshDuoFullScreenGeometryForSession:(id)session generation:(uint64_t)generation error:(NSString **)code
+                                         game:(NSString *)game {
     if (!PKIsDuo()) return YES;
 #if __IPHONE_OS_VERSION_MAX_ALLOWED < 270100
     // Leave the older SDK's letterbox diagnostic in the screenshot path (#419).
@@ -2770,6 +2819,10 @@ static const int PKFrontKey = -1;
 #else
     PKDisplayGeometry scene = self.sceneDisplayGeometry;
     if (self.hasSelectedPane || !CGRectIsNull(scene.peer) || self.isPokiSceneVisible) {
+        if (game) {
+            if (code) *code = @"target_interrupted";
+            return NO;
+        }
         @synchronized (self) {
             _duoPublishedSample = ++_duoSample;
             if (_duoPanelGeneration) {
@@ -2793,6 +2846,13 @@ static const int PKFrontKey = -1;
             return [self bundleForPID:pid session:session];
         });
     }) : nil;
+    if (game) {
+        int activePID = element ? PKAXPid(element) : 0;
+        if (activePID <= 0 || ![[self bundleForPID:activePID session:session] isEqualToString:game] || self.screenLocked) {
+            if (code) *code = @"target_interrupted";
+            return NO;
+        }
+    }
     id root = element ? PKRequestSnapshotWithin(1, ax, element, 2, 24, NULL) : nil;
     BOOL hasWindows = NO, conflict = NO, fixedExtent = NO;
     CGRect window = PKDuoWindowObservation(root, &hasWindows, &conflict);

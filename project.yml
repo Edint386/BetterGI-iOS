@@ -1,4 +1,4 @@
-name: BetterGITouch
+name: BetterGI-iOS
 options:
   deploymentTarget:
     iOS: "18.0"
@@ -13,15 +13,24 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_LANGUAGE: zh-Hans
-    MARKETING_VERSION: "0.2.1"
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: "0.6.1"
+    CURRENT_PROJECT_VERSION: 10
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
-  BetterGITouch:
+  BetterGI-iOS:
     type: application
     platform: iOS
     sources:
       - path: App
+      - path: Shared
+      - path: LICENSE
+        buildPhase: resources
+      - path: Vendor/BetterGI/GPL-3.0.txt
+        buildPhase: resources
+      - path: Vendor/Poki/NOTICE.md
+        buildPhase: resources
+      - path: Vendor/DeviceRecovery/Recovery-Licenses.txt
+        buildPhase: resources
       - path: Vendor/Poki
         excludes: ["LICENSE", "NOTICE.md"]
     dependencies:
@@ -30,18 +39,29 @@ targets:
       - sdk: Vision.framework
       - sdk: ImageIO.framework
       - sdk: BackgroundTasks.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreLocation.framework
+      - sdk: ActivityKit.framework
+      - sdk: Security.framework
+      - sdk: SoundAnalysis.framework
+      - sdk: libz.tbd
+      - target: BetterGILive
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.edint.BetterGITouch
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_OBJC_BRIDGING_HEADER: App/TouchBridge.h
         INFOPLIST_FILE: Config/Info.plist
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/build/DeviceRecovery/$(PLATFORM_NAME)"
+        OTHER_LDFLAGS: "$(inherited) -lbgi_recovery"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: NO
     info:
       path: Config/Info.plist
       properties:
-        CFBundleDisplayName: 触屏助手
+        CFBundleName: BetterGI for iOS
+        CFBundleDisplayName: BGI 手机版
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -53,10 +73,39 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UIBackgroundModes: [processing]
+        UIBackgroundModes: [processing, fetch, audio, location]
+        NSLocalNetworkUsageDescription: 仅在你主动配对、测试连接或恢复自动化时，用于在系统设置中显示助手，并查找这台 iPhone 的开发者服务。
+        NSBonjourServices: ["_remotepairing-pairable-host._tcp", "_remotepairing._tcp"]
+        NSLocationWhenInUseUsageDescription: 仅在你主动启用定位辅助后请求权限，用于静音音频中断时维持本轮任务，不记录或上传位置。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 允许后，仅在本轮持续运行且音频中断时使用后台定位。恢复音频或停止任务就关闭定位，不记录或上传坐标。
+        NSLocationDefaultAccuracyReduced: true
+        NSSupportsLiveActivities: true
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).session.*
+          - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
         ITSAppUsesNonExemptEncryption: false
+  BetterGILive:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: WidgetKit.framework
+      - sdk: ActivityKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.edint.BetterGITouch.Live
+        INFOPLIST_FILE: Config/Live.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Config/Live.plist
+      properties:
+        CFBundleDisplayName: BGI 运行状态
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   TouchFixture:
     type: application
     platform: iOS
@@ -82,6 +131,9 @@ targets:
     platform: iOS
     sources:
       - QA/Probe
+      - QA/Fixture/DailyScreens.swift
+      - App/SessionAudio.swift
+      - App/SessionBackground.swift
       - App/PhoneSession.swift
       - App/SampleScene.swift
       - path: Vendor/Poki
@@ -96,29 +148,39 @@ targets:
         SUPPORTED_PLATFORMS: iphonesimulator
         PRODUCT_BUNDLE_IDENTIFIER: com.edint.BetterGITouch.Probe
         SWIFT_OBJC_BRIDGING_HEADER: App/TouchBridge.h
-        # 联调的两个应用共用横屏配置，避免测试前切屏时强制旋转。
-        INFOPLIST_FILE: Config/Fixture.plist
+        INFOPLIST_FILE: Config/Probe.plist
+    info:
+      path: Config/Probe.plist
+      properties:
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeRight
+        NSLocationWhenInUseUsageDescription: 仅在模拟器验证中断状态。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 仅在模拟器验证中断时的备用策略。
+        UIBackgroundModes: [audio, location]
   TouchUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: BetterGITouch
+      - target: BetterGI-iOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.edint.BetterGITouch.UITests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: BetterGITouch
+        TEST_TARGET_NAME: BetterGI-iOS
 schemes:
   TouchProbe:
     build:
       targets:
         TouchProbe: all
         TouchFixture: all
-  BetterGITouch:
+  BetterGI-iOS:
     build:
       targets:
-        BetterGITouch: all
+        BetterGI-iOS: all
         TouchUITests: [test]
     test:
       targets: [TouchUITests]

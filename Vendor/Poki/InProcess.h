@@ -115,6 +115,10 @@ FOUNDATION_EXPORT CGPoint PKWorkspaceLauncherPoint(NSDictionary<NSString *, NSAr
 /// the viewport (the one noted last stands), as that lookup would wait behind a request testmanagerd is
 /// still serving.
 - (nullable NSData *)screenshot:(NSString *_Nullable *_Nullable)code refreshViewport:(BOOL)refreshViewport;
+/// One full-screen game frame. Destination is checked on both sides of capture.
+- (nullable NSData *)gameScreenshotForBundle:(NSString *)bundle capturedAt:(NSTimeInterval *)capturedAt
+                                        code:(NSString *_Nullable *_Nullable)code
+    NS_SWIFT_NAME(gameScreenshot(for:capturedAt:code:));
 /// An explicit companion capture can return its confirmed selection and app with the image.
 - (nullable NSData *)screenshot:(NSString *_Nullable *_Nullable)code refreshViewport:(BOOL)refreshViewport
                      observation:(NSDictionary *_Nullable *_Nullable)observation;
@@ -143,6 +147,10 @@ FOUNDATION_EXPORT CGPoint PKWorkspaceLauncherPoint(NSDictionary<NSString *, NSAr
 - (PKDisplayGeometry)readDisplayGeometry;
 /// Sends upright display coordinates using the same display geometry that bounded the gesture.
 - (PKOutcome *)touch:(NSArray<NSArray<PKTouchPoint *> *> *)fingers timeout:(double)timeout geometry:(PKDisplayGeometry)geometry;
+/// Synchronous final guard after any blocking display queries, just before committing the touch.
+- (PKOutcome *)gameTouch:(NSArray<NSArray<PKTouchPoint *> *> *)fingers timeout:(double)timeout
+                geometry:(PKDisplayGeometry)geometry valid:(BOOL (NS_NOESCAPE ^)(void))valid
+    NS_SWIFT_NAME(gameTouch(_:timeout:geometry:valid:));
 /// The front app's elements in WebDriverAgent's XML source format, and the element with the
 /// keyboard focus (keys value, x, y, width, height) when there is one.
 - (nullable NSString *)sourceXML:(NSDictionary *_Nullable *_Nullable)focused code:(NSString *_Nullable *_Nullable)code;

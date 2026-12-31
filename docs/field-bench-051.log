@@ -1,0 +1,73 @@
+PASS outer png investigate 调查 1300 699
+PASS outer jpeg investigate 调查 1300 699
+PASS outer low investigate 调查 1300 699
+PASS outer left investigate 调查 1296 695
+PASS outer right investigate 调查 1303 702
+PASS inner png investigate 调查 1825 1003
+PASS inner jpeg investigate 调查 1825 1003
+PASS inner low investigate 调查 1825 1003
+PASS inner left investigate 调查 1825 998
+PASS inner right investigate 调查 1830 1008
+PASS chest png chest 普通的宝箱 1905 1003
+PASS chest jpeg chest 普通的宝箱 1905 1003
+PASS chest low chest 普通的宝箱 1905 1003
+PASS chest left chest 普通的宝箱 1905 998
+PASS chest right chest 普通的宝箱 1910 1008
+PASS mixed png chest 普通的宝箱 1905 933
+PASS mixed jpeg chest 普通的宝箱 1905 933
+PASS mixed low chest 普通的宝箱 1905 933
+PASS mixed left chest 普通的宝箱 1905 933
+PASS mixed right chest 普通的宝箱 1910 938
+PASS loot png pickup 流放者之杯 1905 933
+PASS loot jpeg pickup 流放者之杯 1905 933
+PASS loot low pickup 流放者之杯 1905 933
+PASS loot left pickup 流放者之杯 1905 928
+PASS loot right pickup 流放者之杯 1910 938
+PASS list png selectWaypoint 七天神像-冰 2035 1349
+PASS list jpeg selectWaypoint 七天神像-冰 2035 1349
+PASS list low selectWaypoint 七天神像-冰 2035 1349
+PASS list left selectWaypoint 七天神像-冰 2035 1344
+PASS list right selectWaypoint 七天神像-冰 2040 1354
+PASS panel png teleport 传送 2426 1871
+PASS panel jpeg teleport 传送 2426 1871
+PASS panel low teleport 传送 2426 1871
+PASS panel left teleport 传送 2426 1866
+PASS panel right teleport 传送 2431 1876
+PASS outer-no-menu 未找到可操作提示
+PASS outer-no-hud 未找到可操作提示
+PASS outer-no-icon 未找到可操作提示
+PASS outer-no-text 未找到可操作提示
+PASS inner-no-menu 未找到可操作提示
+PASS inner-no-hud 未找到可操作提示
+PASS inner-no-icon 未找到可操作提示
+PASS inner-no-text 未找到可操作提示
+PASS chest-no-menu 未找到可操作提示
+PASS chest-no-hud 未找到可操作提示
+PASS chest-no-icon 未找到可操作提示
+PASS chest-no-text 未找到可操作提示
+PASS mixed-no-menu 未找到可操作提示
+PASS mixed-no-hud 未找到可操作提示
+PASS mixed-no-icon 未找到可操作提示
+PASS mixed-no-text 未找到可操作提示
+PASS loot-no-menu 未找到可操作提示
+PASS loot-no-hud 未找到可操作提示
+PASS loot-no-icon 未找到可操作提示
+PASS loot-no-text 未找到可操作提示
+PASS longer-phrase 未找到可操作提示
+PASS skip-chest 没有符合规则的物品或交互
+PASS second-row 调查
+PASS world-off 没有符合规则的物品或交互
+PASS skip-cup 精锻用良矿
+PASS skip-both 没有符合规则的物品或交互
+PASS personal-only 没有符合规则的物品或交互
+PASS pickup-off 未找到可操作提示
+PASS list-off 未确认当前页面
+PASS detail-only 传送
+PASS teleport-off 未找到可操作提示
+PASS no-statue-row 未确认当前页面
+PASS no-statue-icon 未确认当前页面
+PASS no-statue-label 未确认当前页面
+PASS no-title 未确认当前页面
+PASS no-go 未确认当前页面
+PASS no-pin 未确认当前页面
+RESULT single 35/35, pairs 28/28, controls 37/37

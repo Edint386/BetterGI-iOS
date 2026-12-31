@@ -7,6 +7,13 @@ struct BasicSettingsView: View {
     var body: some View {
         Form {
             Section {
+                NavigationLink { DailySettingsView() } label: {
+                    Label("日常与探索",systemImage:"sun.max")
+                }.accessibilityIdentifier("dailySettings")
+                FeatureRow(icon:"seal",title:"每日委托奖励",detail:"凯瑟琳菜单优先选择黄色委托领奖行",
+                           enabled:$run.settings.tools.dailyReward)
+            }
+            Section {
                 FeatureRow(icon: "shippingbox.fill", title: "自动开宝箱", detail: "普通、精致、珍贵、华丽和奇馈宝箱",
                            enabled: $run.settings.basics.chests)
                 FeatureRow(icon: "magnifyingglass", title: "自动调查", detail: "只点名称恰好是“调查”的提示",
@@ -14,31 +21,41 @@ struct BasicSettingsView: View {
             } header: {
                 Text("大世界")
             } footer: {
-                Text(run.settings.anchors[.world] == nil
-                     ? "这两项共用拾取的大世界标记。先在「标定」导入大世界截图，点左上角菜单图标并保存。未标记时只预览。"
-                     : "共用大世界标记。调查点也可能触发任务，按需启用。")
+                if run.worldPreset {
+                    Text("使用云·原神 Duo 大世界预设。确认左上角图标后，按从上到下的顺序处理。调查也可能触发任务。")
+                } else if run.worldReady {
+                    Text("共用拾取的大世界标记。调查点也可能触发任务，按需启用。")
+                } else {
+                    Text("宝箱和调查共用拾取的大世界标记。先到「标定」导入该屏幕的截图，点左上角菜单图标并保存。未标记时仅预览。")
+                }
             }
             Section {
-                FeatureRow(icon: "mappin.and.ellipse", title: "快速传送", detail: "手动选好锚点，助手只点详情页的传送按钮",
+                FeatureRow(icon: "mappin.and.ellipse", title: "快速传送", detail: "打开地图选点后，核对详情页再点传送",
                            enabled: $run.settings.basics.teleport)
+                Toggle("重叠时自动选择传送点", isOn: $run.settings.basics.selectTeleportPoint)
+                    .disabled(!run.settings.basics.teleport || !run.settings.cloudWorldAvailable(on: run.screenSize))
+                    .accessibilityIdentifier("selectTeleportPoint")
             } header: { Text("地图") } footer: {
-                Text("适用于中文传送锚点和七天神像详情页。不会代选目标或点击重叠点位列表。")
+                Text("云·原神 Duo 按从上到下的顺序选第一个已识别的传送点，跳过任务和标记。关闭自动选择后只确认详情页。")
             }
             Section {
                 FeatureRow(icon: "envelope", title: "领取邮件附件", detail: "邮件页的“全部领取”",
                            enabled: $run.settings.basics.mail)
                 FeatureRow(icon: "gift", title: "领取纪行奖励", detail: "纪行页的一键领取或全部领取",
                            enabled: $run.settings.basics.battlePass)
-                FeatureRow(icon: "signpost.right", title: "领取探索派遣", detail: "探索派遣页的全部领取",
+                FeatureRow(icon: "signpost.right", title: "领取探索派遣", detail: "核对派遣页面后点全部领取",
                            enabled: $run.settings.basics.expeditions)
-                Toggle("领取后再次派遣", isOn: $run.settings.basics.redispatch)
+                Toggle("从凯瑟琳对话进入派遣", isOn: $run.settings.basics.enterExpeditions)
                     .disabled(!run.settings.basics.expeditions)
+                    .accessibilityIdentifier("enterExpeditionToggle")
+                Toggle("领取后再次派遣", isOn: $run.settings.basics.redispatch)
+                    .disabled(!run.settings.basics.expeditions || run.settings.tools.customExpedition)
                     .accessibilityIdentifier("redispatchToggle")
                 Toggle("收起领取结果", isOn: $run.settings.basics.dismissRewards)
-                    .disabled(!run.settings.basics.hasClaim)
+                    .disabled(!run.settings.basics.hasClaim && !run.settings.tools.claimAll && !run.settings.tools.dailyReward)
                     .accessibilityIdentifier("dismissToggle")
             } header: { Text("当前页领奖") } footer: {
-                Text("先自行进入对应页面。再派遣和收起结果只在本轮确认发出领取操作后的 12 秒内生效。不会点击通用确认、消费、删除或自选奖励按钮。")
+                Text("每日委托与派遣可分别开启。二者同时出现时优先领取委托。进入「日常与探索」设置自定义派遣及自动入口。一键再派遣仅在本轮已发出派遣领取操作后的 12 秒内生效。")
             }
             Section {
                 NavigationLink {
@@ -52,13 +69,12 @@ struct BasicSettingsView: View {
                     Label("拾取名单", systemImage: "checklist")
                 }
             } footer: {
-                Text("新功能默认关闭。先用「只观察」检查识别情况。切回助手立即停止。")
+                Text("新功能默认关闭。先用「只观察」检查识别情况。返回助手可随时修改，切回游戏后生效。")
             }
         }
         .navigationTitle("常用功能")
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(run.state.running)
     }
 }
 
@@ -67,6 +83,7 @@ struct StorySettingsView: View {
 
     var body: some View {
         Form {
+            Section { NavigationLink("邀约、语音与交付") { StoryToolsView() } }
             Section {
                 Toggle("黑幕点击后继续", isOn: $run.settings.basics.intertitles)
                 Toggle("选择普通对白", isOn: $run.settings.choiceEnabled)
@@ -85,30 +102,77 @@ struct StorySettingsView: View {
                 WordLink(title: "暂停词", prompt: "例如 离开", words: $run.settings.basics.pauseWords,
                          help: "只要任意一行包含暂停词，就暂停整组选项，等你手动选择。")
             } footer: {
-                Text("暂停词优先于优先词。消费、交付、删除等敏感词始终暂停。")
+                Text("暂停词优先于优先词。普通对话不会点击消费、交付或删除。物品交付只能在单独启用并设置具体物品后执行。")
             }
         }
         .navigationTitle("对白选择规则")
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(run.state.running)
     }
 }
 
 struct PickupSettingsView: View {
     @EnvironmentObject private var run: RunController
     private var missing: [String] {
-        Layout.standard.commonMaterials.filter { !run.settings.allowedItems.contains($0) }
+        let names = run.settings.pickupNames.union(run.settings.basics.excludedItems)
+        return Layout.standard.commonMaterials.filter { !names.contains($0) }
     }
 
     var body: some View {
         Form {
             Section {
-                WordLink(title: "拾取白名单", prompt: "输入完整物品名", words: $run.settings.allowedItems,
-                         help: "普通物品只拾取名单中的完整名称。宝箱和调查另有独立开关。")
+                Picker("拾取模式",selection:$run.settings.tools.lootMode) {
+                    ForEach(LootMode.allCases,id:\.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("lootMode")
+                if run.settings.tools.lootMode == .batch {
+                    Picker("点按高度", selection: $run.settings.tools.pickupHeight) {
+                        ForEach(PickupHeight.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }.accessibilityIdentifier("pickupHeight")
+                    if !run.settings.basics.excludedItems.isEmpty {
+                        Text("已设不拾取名单，本轮将按名称逐件处理。")
+                            .font(.footnote).foregroundStyle(.orange)
+                            .accessibilityIdentifier("batchExcluded")
+                    } else if !run.worldPreset {
+                        Text("全拾取需要云·原神 Duo 大世界预设。当前画幅使用白名单逐件拾取。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if !run.settings.pickupEnabled {
+                        Text("还需在首页开启「自动拾取」。").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if run.settings.tools.lootMode == .allow {
+                    Toggle("识别白名单易错字",isOn:$run.settings.tools.fuzzyLoot)
+                        .accessibilityIdentifier("fuzzyLoot")
+                } else {
+                    NavigationLink {
+                        DropListView(deny:true)
+                    } label: {
+                        LabeledContent("上游黑名单",value:"\(Settings.betterGIDeny.count) 个")
+                    }
+                    Toggle("个人白名单优先于上游黑名单",isOn:$run.settings.tools.personalOverrides)
+                        .accessibilityIdentifier("personalOverrides")
+                }
+            } header: { Text("云·原神 Duo") } footer: {
+                if run.settings.tools.lootMode == .allow {
+                    Text("默认匹配完整物品名。易错字功能仅使用上游 \(Settings.betterGIFuzzy.count) 条规则，每个「〇」匹配一个字，需同时确认物品图标和按钮，仍遵守不拾取名单。")
+                } else if run.settings.tools.lootMode == .batch {
+                    Text("两行以上的掉落会点最上面一行上方的空白。未收起时改为逐件拾取。混有宝箱、调查或个人排除项时不点上方。全拾取可能拿到未逐件核对的物品，需要筛选时请用白名单。")
+                } else {
+                    Text("黑名单额外接受已核对图标和按钮的掉落。极速模式可跳过彩色掉落行的文字检查，这时无法比对上游黑名单，可能误拾。有个人排除项时仍读物品名。其他画幅和手动标记保留白名单。")
+                }
+            }
+            Section {
+                Toggle("使用 BetterGI 物品名单", isOn: $run.settings.useBetterGIDrops)
+                    .accessibilityIdentifier("useBetterGIDrops")
+                NavigationLink {
+                    DropListView()
+                } label: {
+                    LabeledContent("生效白名单", value: "\(run.settings.pickupNames.count) 种")
+                }
+                WordLink(title: "个人白名单", prompt: "输入完整物品名", words: $run.settings.allowedItems,
+                         help: "与内置物品名单合并，关闭内置名单后只使用这里的名称。")
                 WordLink(title: "不拾取名单", prompt: "输入要排除的完整名称", words: $run.settings.basics.excludedItems,
                          help: "按完整名称排除，优先于白名单、宝箱和调查开关。")
             } footer: {
-                Text("同时出现多件物品时，按画面从上到下选第一件符合规则的物品，点完后重新识别。")
+                Text("内置 \(Settings.betterGIDrops.count) 个物品名，包含圣遗物和矿石。不拾取名单优先。只有另行打开宝箱或调查开关时，才会点这些交互。")
             }
             Section {
                 Button(missing.isEmpty ? "常用材料已全部加入" : "追加 \(missing.count) 种常用材料") {
@@ -131,11 +195,26 @@ struct PickupSettingsView: View {
         }
         .navigationTitle("拾取名单")
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(run.state.running)
     }
 }
 
-private struct WordLink: View {
+private struct DropListView: View {
+    @EnvironmentObject private var run: RunController
+    @State private var search = ""
+    var deny = false
+
+    var body: some View {
+        let names = (deny ? Settings.betterGIDeny : run.settings.pickupNames).sorted()
+        List(names.filter { search.isEmpty || $0.localizedStandardContains(search) }, id: \.self) { name in
+            Text(name)
+        }
+        .searchable(text: $search, prompt: deny ? "搜索上游黑名单" : "搜索生效物品名")
+        .navigationTitle(deny ? "上游黑名单" : "生效白名单")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct WordLink: View {
     let title: String
     let prompt: String
     @Binding var words: [String]
