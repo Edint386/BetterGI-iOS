@@ -8,7 +8,13 @@ struct TouchProbe: App {
     @StateObject var model = Probe()
     var body: some Scene {
         WindowGroup {
-            Text(model.label).padding().task { model.begin() }
+            Group {
+                if model.showTimings && !model.responses.entries.isEmpty {
+                    NavigationStack { ResponseHistoryView(history: model.responses, frames: model.frames) }
+                } else {
+                    Text(model.label).padding()
+                }
+            }.task { model.begin() }
                 .onChange(of: phase) { _, next in model.visibility(next) }
         }
     }
@@ -17,6 +23,9 @@ struct TouchProbe: App {
 @MainActor
 final class Probe: ObservableObject {
     @Published var label = "模拟器 · Poki 触屏联调"
+    let showTimings = ProcessInfo.processInfo.environment["TOUCH_TIMINGS_QA"] == "1"
+    @Published private(set) var responses = ResponseHistory()
+    @Published private(set) var frames = 0
     private let session = PhoneSession()
     private let basics = ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1"
     private let field = ProcessInfo.processInfo.environment["TOUCH_FIELD_QA"] == "1"
@@ -68,6 +77,7 @@ final class Probe: ObservableObject {
                 settings = DailyScreens.settings()
             } else if field || guild {
                 settings.choiceEnabled = true
+                settings.tools.extraInteractions = field
                 settings.basics.chests = true
                 settings.basics.investigate = true
                 settings.basics.teleport = true
@@ -80,8 +90,22 @@ final class Probe: ObservableObject {
                 settings.pickupEnabled = false
                 settings.choiceEnabled = true
             } else {
+                // The receiver stretches the synthetic 1800×840 scene to the active
+                // simulator panel. Calibrate this manual path at that same aspect.
+                guard let screen = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                    .first?.screen.nativeBounds.size else { throw TouchError.invalidGeometry }
+                let size = CGSize(width: max(screen.width, screen.height), height: min(screen.width, screen.height))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let renderer = UIGraphicsImageRenderer(size: size, format: format)
+                settings.useCloudWorld = false
+                settings.innerScreenPreset = false
                 for role in [AnchorRole.world, .dialogue] {
-                    let image = try SampleScene.image(role)
+                    let scene = try SampleScene.image(role)
+                    guard let image = renderer.image(actions: { _ in
+                        UIImage(cgImage: scene).draw(in: CGRect(origin: .zero, size: size))
+                    }).cgImage else { throw TouchError.invalidImage }
                     settings.anchors[role] = try TouchCore.Anchor(role: role, center: CGPoint(x: 123.0 / 1800, y: 72.0 / 840), image: image)
                 }
             }
@@ -136,8 +160,17 @@ final class Probe: ObservableObject {
 
     func receive(_ update: SessionUpdate) {
         label = update.status
+        if showTimings {
+            frames = update.frames
+            responses = update.responses
+        }
         let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-        let line = "\(update.frames)/\(update.sent) " + label + " " + update.diagnostics + "\n"
+        var line = "\(update.frames)/\(update.sent) " + label + " " + update.diagnostics
+        if label.hasPrefix("已发送"), let latest = update.responses.entries.first,
+           let dispatch = latest.deliveryMS {
+            line += " [计时 #\(latest.id) \(latest.readMS)+\(latest.analysisMS)+\(dispatch)=\(latest.totalMS)ms]"
+        }
+        line += "\n"
         try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
         if !field && !guild && !choice && !inner && !basics && !daily && !movement && !cooking && !batch && update.sent == 2 { session.cancel() }
         if !update.running, token != .invalid {

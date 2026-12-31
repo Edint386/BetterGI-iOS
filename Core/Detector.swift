@@ -273,15 +273,20 @@ public enum Detector {
                                      afterClaim: Bool = false, context: ScanContext = ScanContext()) throws -> (analysis: Analysis, pixels: CGSize) {
         let compact = (settings.dialogueEnabled && settings.usesPreset(.dialogue, for: capture.pixels)) ||
             (settings.needsWorld && settings.usesPreset(.world, for: capture.pixels)) ||
-            ((settings.basics.teleport || settings.basics.expeditions || settings.tools.dailyReward) && settings.cloudWorldAvailable(on: capture.pixels))
+            ((settings.basics.pageActions || settings.scansDailyPanels) && settings.cloudWorldAvailable(on: capture.pixels))
         let image = try thumbnail(capture.source, maxPixels: compact ? 569 : settings.livePixelLimit)
         let size = CGSize(width: image.width, height: image.height)
         var detail: CGImage?
+        var cachedLimit = 0
         let result = try analyze(image, settings: settings, layout: layout, afterClaim: afterClaim, context: context) { fullText in
             guard compact else { return image }
-            if !fullText, let detail { return detail }
-            let bigger = try thumbnail(capture.source, maxPixels: fullText ? 3200 : 1600)
+            let limit = fullText ? 3200 : 1600
+            if let detail, cachedLimit >= limit || max(capture.pixels.width, capture.pixels.height) <= CGFloat(cachedLimit) {
+                return detail
+            }
+            let bigger = try thumbnail(capture.source, maxPixels: limit)
             detail = bigger
+            cachedLimit = limit
             return bigger
         }
         return (result, size)
@@ -292,22 +297,22 @@ public enum Detector {
         try analyze(image, settings: settings, layout: layout, afterClaim: afterClaim, context: context) { _ in image }
     }
 
-    private static func analyze(_ image: CGImage, settings: Settings, layout: Layout, afterClaim: Bool, context: ScanContext,
-                                decodeDetail: (Bool) throws -> CGImage) throws -> Analysis {
+    static func analyze(_ image: CGImage, settings: Settings, layout: Layout, afterClaim: Bool, context: ScanContext,
+                        decodeDetail: (Bool) throws -> CGImage) throws -> Analysis {
         func detailImage() throws -> CGImage { try decodeDetail(false) }
         guard image.width > image.height else { throw TouchError.portrait }
         let gray = try GrayScreen(image)
         var observation = Observation()
         let size = CGSize(width: image.width, height: image.height)
         let inner = settings.dialogueEnabled && settings.usesPreset(.dialogue, for: size)
-        let guild = settings.cloudWorldAvailable(on: size) && (inner || settings.basics.expeditions || settings.tools.dailyReward)
+        let cloudUI = settings.cloudWorldAvailable(on: size)
+        let pages = settings.basics.pageActions || settings.scansDailyPanels || settings.tools.hangout
+        let guild = cloudUI && (inner || settings.basics.expeditions || settings.tools.dailyReward)
         if inner || guild, let offset = InnerScreen.profile.eyeOffset(gray) {
             if guild, let menu = CloudInteractions.standard.guild(gray, image: image, settings: settings, layout: layout) {
                 return menu
             }
             if inner {
-                if settings.tools.hangout, let special = try Hangout.options(gray,image:decodeDetail(true),
-                    ordinaryHeader:true,settings:settings,layout:layout) { return special }
                 return try InnerScreen.profile.analyze(gray, offset: offset, settings: settings, layout: layout) {
                     try decodeDetail(true)
                 }
@@ -317,6 +322,12 @@ public enum Detector {
         if settings.dialogueEnabled && settings.basics.intertitles,
            let black = Intertitle.standard.inspect(gray) { return black }
         let cloud = settings.usesPreset(.world, for: size)
+        // The HUD is also a cheap negative signal for page-only sessions. Never use
+        // this classification to authorize an interaction or replace a manual marker.
+        if pages && cloud && !settings.needsWorld && CloudWorld.standard.isWorld(gray) {
+            observation.hasWorldAnchor = true
+            return Analysis(observation: observation, action: nil, reason: "大世界 · 等待已开启功能对应的页面")
+        }
         if settings.needsWorld {
             if cloud {
                 observation.hasWorldAnchor = CloudWorld.standard.isWorld(gray)
@@ -367,16 +378,20 @@ public enum Detector {
                 }
             }
         }
-        if !isDialogue(observation, layout) && !observation.hasWorldAnchor &&
-            (settings.basics.pageActions || settings.scansDailyPanels || settings.tools.hangout) {
-            if settings.basics.teleport, settings.cloudWorldAvailable(on: size), CloudMap.standard.isMap(gray) {
-                let map = try CloudMap.standard.scan(gray, settings: settings, layout: layout, detailImage: detailImage)
-                return PageActions.decide(map, settings: settings, layout: layout)
+        if !isDialogue(observation, layout) && !observation.hasWorldAnchor && pages {
+            if cloudUI && CloudMap.standard.isMap(gray) {
+                if settings.basics.teleport {
+                    let map = try CloudMap.standard.scan(gray, settings: settings, layout: layout, detailImage: detailImage)
+                    return PageActions.decide(map, settings: settings, layout: layout)
+                }
+                if CloudMap.standard.hasTravelControls(gray) {
+                    return Analysis(observation: observation, action: nil, reason: "地图 · 快速传送已关闭")
+                }
             }
             if settings.scansDailyPanels, let extra = try DailyPanels.scan(gray:gray,image:image,settings:settings,
                     context:context,layout:layout,afterClaim:afterClaim,detail:detailImage) { return extra }
             if settings.dialogueEnabled && settings.tools.hangout,
-               let special = try Hangout.options(gray,image:decodeDetail(true),ordinaryHeader:false,
+               let special = try Hangout.options(gray,image:{ try decodeDetail(true) },ordinaryBubbles:nil,
                     settings:settings,layout:layout) { return special }
             if let page = try PageActions.scan(gray, settings: settings, layout: layout, afterClaim: afterClaim, detailImage: detailImage) {
                 return PageActions.decide(page, settings: settings, layout: layout)

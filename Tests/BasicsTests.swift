@@ -243,6 +243,22 @@ final class BasicsTests: XCTestCase {
         XCTAssertEqual(policy.consider(action, stamp: try frame(1.7), now: 1.7), .tap(action.action!))
     }
 
+    func testHighConfidenceLookalikeCannotTurnAnUnreadableRowIntoAChest() {
+        var world = Observation()
+        world.hasWorldAnchor = true
+        let faint = mark("精致宝", 0.66, 0.50, confidence: 0.30)
+        for text in ["精致的宝籍", "精致宝簯", "精致宝稲"] {
+            let incorrect = mark(text, 0.66, 0.50)
+            world.items = Detector.refinedWorldLabels([faint], alternate: [incorrect], layout: .standard)
+            XCTAssertEqual(world.items, [faint])
+            XCTAssertNil(Detector.decide(world, settings: configured).action)
+            world.items = [incorrect]
+            XCTAssertNil(Detector.decide(world, settings: configured).action)
+        }
+        world.items = [mark("精致的宝箱", 0.66, 0.50)]
+        XCTAssertEqual(Detector.decide(world, settings: configured).action?.kind, .chest)
+    }
+
     func testTextRefinementRequiresSameRowAndExactInteractionName() {
         let blurred = mark("精致的宝簯",0.67,0.5,confidence: 0.3)
         let exact = mark("精致的宝箱",0.67,0.501)

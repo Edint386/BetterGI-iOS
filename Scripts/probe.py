@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import json
 import os
+import re
 import subprocess
 import shutil
 import time
@@ -33,7 +34,10 @@ def main():
     mode.add_argument("--cook", action="store_true", help="仅在测试程序内跟踪模拟火候条并核实停止键")
     parser.add_argument("--resume", action="store_true", help="配合 --field，验证切出、修改参数、等候超过一分钟后自动恢复")
     parser.add_argument("--moving", action="store_true", help="配合 --choice，加入 JPEG 压缩和逐帧小偏移")
+    parser.add_argument("--timing-report", type=Path, help="配合 --field，在专用 Duo 模拟器保存本轮耗时明细截图")
     args = parser.parse_args()
+    if args.timing_report and (not args.field or args.timing_report.exists() or args.timing_report.suffix != ".png"):
+        parser.error("--timing-report 需要 --field 和尚不存在的 .png 输出路径")
     if args.keep_list and not args.batch:
         parser.error("--keep-list 需要 --batch")
     if args.moving and not args.choice:
@@ -58,6 +62,11 @@ def main():
         path.unlink(missing_ok=True)
     try:
         check_taps(args, device, probe, events)
+        if args.timing_report:
+            verify_timings(probe.read_text(), events.read_text().splitlines())
+            sim("launch", device, PROBE)
+            time.sleep(1.5)
+            sim("io", device, "screenshot", "--display=1", str(args.timing_report))
     finally:
         for target in (PROBE, FIXTURE):
             subprocess.run(["xcrun", "simctl", "terminate", device, target],
@@ -80,13 +89,25 @@ def main():
                 (events.parent / f"IMG_{n}.PNG").unlink(missing_ok=True)
 
 
+def verify_timings(text, events):
+    samples = re.findall(r"\[计时 #(\d+) (\d+)\+(\d+)\+(\d+)=(\d+)ms\]", text)
+    if not events or len(samples) != len(events):
+        raise SystemExit("耗时样本与接收端事件数量不一致")
+    for expected_id, sample in enumerate(samples, 1):
+        serial, read, recognition, delivery, total = map(int, sample)
+        if serial != expected_id or total <= 0 or read + recognition + delivery != total:
+            raise SystemExit("耗时序号或分段之和不正确")
+    print(f"耗时明细 {len(samples)} 条，均与接收端事件对应")
+
+
 def basic_receipt(lines, text):
     """以接收端事件与有效负例帧为准，不依赖首页“等待”提示的本地化文案。"""
     if len(lines) != 8:
         return False
     if any(not line.startswith(f"{n} hit ") for n, line in enumerate(lines, 1)):
         raise SystemExit("接收端记录有错位或漏点")
-    if "QA 模拟 display_changed_during_screenshot" not in text or "等待下一帧确认" not in text:
+    marker = "QA 模拟 display_changed_during_screenshot"
+    if text.count(marker) != 1 or "等待下一帧确认" not in text.partition(marker)[2].partition("已发送 · ")[0]:
         raise SystemExit("未验证丢帧恢复")
     expected = ["开启宝箱", "调查", "快速传送", "领取邮件附件", "收起奖励", "领取纪行奖励", "领取派遣奖励", "再次派遣"]
     actions = [s.split("已发送 · ", 1)[1].split(" [", 1)[0] for s in text.splitlines() if "已发送 · " in s]
@@ -98,6 +119,8 @@ def basic_receipt(lines, text):
 
 def check_taps(args, device, probe, events):
     launch_env = dict(os.environ)
+    if args.timing_report:
+        launch_env["SIMCTL_CHILD_TOUCH_TIMINGS_QA"] = "1"
     if args.batch:
         launch_env["SIMCTL_CHILD_TOUCH_BATCH_QA"] = "1"
         if args.keep_list:
@@ -267,12 +290,16 @@ def check_taps(args, device, probe, events):
                 if len(lines) > 5:
                     raise SystemExit("分支发生额外点击")
             elif len(lines) >= 2:
-                time.sleep(1)
-                actual = events.read_text().strip().splitlines()
-                print("接收方", actual)
-                if len(actual) == 2 and actual[0].startswith("1 hit ") and actual[1].startswith("2 hit "):
+                if len(lines) != 2 or not lines[0].startswith("1 hit ") or not lines[1].startswith("2 hit "):
+                    raise SystemExit("接收方事件异常")
+                # 触摸回执与接收方文件来自两个进程。等控制端也记录第二次动作，再核对耗时。
+                if "/2 已发送 · " in text:
+                    sent = re.findall(r"已发送 · (.+?) \[", text)
+                    if sent != ["拾取", "推进剧情"]:
+                        raise SystemExit("演练动作次序错误")
+                    verify_timings(text, lines)
+                    print("接收方", lines)
                     return
-                raise SystemExit("接收方事件异常")
         if any(word in text for word in ["已停止", "自动停止", "未建立", "不可用", "已结束", "开发者服务暂未响应",
                                          "等待切换到游戏超时", "秒内未恢复"]):
             break

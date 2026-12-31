@@ -28,16 +28,41 @@ struct CloudMap: Decodable {
             gray.score(minus, x: x, y: 236, tolerance: 3) >= 0.76
     }
 
+    private enum TravelButton {
+        case absent, incomplete, confirmed(Label)
+    }
+
+    private func travelButton(_ gray: GrayScreen) -> TravelButton {
+        let width = Double(gray.width)
+        let pinHit = gray.bestMatch(pin, x: Int((width * 0.708).rounded()), y: 373, tolerance: 3)
+        let goHit = gray.bestMatch(go, x: Int((width * 0.85).rounded()), y: 373, tolerance: 3, columns: 24)
+        if pinHit.score < 0.78 && goHit.score < 0.79 { return .absent }
+        guard pinHit.score >= 0.78, goHit.score >= 0.79, abs(goHit.y - pinHit.y) <= 3 else {
+            return .incomplete
+        }
+        let rect = gray.normalized(x: goHit.x, y: goHit.y, columns: 24, lines: 12)
+        return .confirmed(Label("传送", min(1, Double(goHit.score)), rect))
+    }
+
+    /// Some other panels share the zoom controls. Confirm the travel button or the
+    /// complete list entry before ruling out a rewards or expedition page.
+    func hasTravelControls(_ gray: GrayScreen) -> Bool {
+        switch travelButton(gray) {
+        case .confirmed: return true
+        case .incomplete: return false
+        case .absent: return topStatue(gray, x: Int((Double(gray.width) * 0.643).rounded())) != nil
+        }
+    }
+
     /// 地图上的图钉和列表里的同名按钮可能同时可见。优先核验右侧详情栏。
     func scan(_ gray: GrayScreen, settings: Settings, layout: Layout,
               detailImage: () throws -> CGImage) throws -> Observation {
         var obs = Observation()
         let w = CGFloat(gray.width), h = CGFloat(gray.height)
-        let pinX = Int((w * 0.708).rounded()), buttonX = Int((w * 0.85).rounded())
-        let pinHit = gray.bestMatch(pin, x: pinX, y: 373, tolerance: 3)
-        let goHit = gray.bestMatch(go, x: buttonX, y: 373, tolerance: 3, columns: 24)
-        if pinHit.score >= 0.78 || goHit.score >= 0.79 {
-            guard pinHit.score >= 0.78, goHit.score >= 0.79, abs(goHit.y - pinHit.y) <= 3 else { return obs }
+        switch travelButton(gray) {
+        case .absent: break
+        case .incomplete: return obs
+        case .confirmed(let button):
             let title = gray.bestMatch(waypoint, x: Int((w * 0.757).rounded()), y: 13, tolerance: 3, columns: 46)
             if title.score >= 0.79 {
                 obs.verifiedWaypoint = true
@@ -54,9 +79,7 @@ struct CloudMap: Decodable {
             else { return Observation() }
             obs.verifiedMapPanel = true
             obs.page = .waypoint
-            let button = CGRect(x: CGFloat(goHit.x - 12) / w, y: CGFloat(goHit.y - 6) / h,
-                                width: 24 / w, height: 12 / h)
-            obs.controls = [Label("传送", min(1, Double(goHit.score)), button)]
+            obs.controls = [button]
             return obs
         }
 

@@ -18,17 +18,28 @@ enum Hangout {
         CGRect(x: 0.016, y: 0.185, width: 0.473, height: 0.60),
         CGRect(x: 0.511, y: 0.185, width: 0.473, height: 0.60),
     ]
+    private static let choiceFilters = ["selected", "unselected"].flatMap { templates[$0] ?? [] }
+        .compactMap(MarkerSearch.Filter.init)
+    private static let skipFilters = (templates["skip"] ?? []).compactMap(MarkerSearch.Filter.init)
+    private static let skipArea = CGRect(x: 0.005, y: 0.01, width: 0.235, height: 0.12)
 
     static func options(
-        _ g: GrayScreen, image: CGImage, ordinaryHeader: Bool,
+        _ g: GrayScreen, image: () throws -> CGImage, ordinaryBubbles: [CGPoint]?,
         settings: Settings, layout: Layout
     ) throws -> Analysis? {
         guard settings.tools.hangout, settings.dialogueEnabled else { return nil }
+        let ordinaryHeader = ordinaryBubbles != nil
+        let hasChoices = MarkerSearch.possible(choiceFilters, in: g, area: sides[0].union(sides[1]),
+                                               ignoring: ordinaryBubbles ?? [])
+        let maySkip = !hasChoices && ordinaryBubbles?.isEmpty == true && settings.tools.skipHangout &&
+            !settings.tools.selectedWords.isEmpty && MarkerSearch.possible(skipFilters, in: g, area: skipArea)
+        guard hasChoices || maySkip else { return nil }
+        let detail = try image()
         var obs = Observation()
         var icons = [CGPoint]()
         var potential = [Label]()
-        for (i, area) in sides.enumerated() where g.hasEdges(in: area) {
-            let words = try Detector.read(image, in: area, vocabulary: settings.tools.selectedWords)
+        for (i, area) in sides.enumerated() where hasChoices && g.hasEdges(in: area) {
+            let words = try Detector.read(detail, in: area, vocabulary: settings.tools.selectedWords)
             for line in words where line.text.count >= 2 && (0.013...0.059).contains(line.rect.height) {
                 let onLeft = i == 0
                 let edge = (onLeft ? line.rect.maxX : line.rect.minX) * CGFloat(g.width)
@@ -47,9 +58,8 @@ enum Hangout {
             }
         }
         if potential.isEmpty {
-            if ordinaryHeader, settings.tools.skipHangout, !settings.tools.selectedWords.isEmpty {
-                let area = CGRect(x: 0.005, y: 0.01, width: 0.235, height: 0.12)
-                let words = try Detector.read(image, in: area, vocabulary: ["跳过"])
+            if maySkip {
+                let words = try Detector.read(detail, in: skipArea, vocabulary: ["跳过"])
                 let matches = words.filter {
                     $0.text.drop(while: { decorations.contains($0) }) == "跳过" && $0.confidence >= 0.70
                 }
@@ -62,6 +72,10 @@ enum Hangout {
                     obs.hasDialogueAnchor = true
                     return .task(obs, .hangoutSkip, button, "邀约跳过图标及文字已确认")
                 }
+            }
+            if hasChoices && ordinaryHeader {
+                obs.hasDialogueAnchor = true
+                return Analysis(observation: obs, action: nil, reason: "发现邀约标记，等待确认选项文字")
             }
             return nil
         }

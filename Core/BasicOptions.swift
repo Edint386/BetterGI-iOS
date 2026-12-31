@@ -191,6 +191,7 @@ extension Detector {
         if settings.anchors[.world] != nil && !obs.hasWorldAnchor {
             return hold(settings.basics.pageActions ? "等待大世界或已开启功能对应的页面" : "等待大世界标记")
         }
+        guard !obs.items.isEmpty else { return hold("未找到可操作提示") }
         let blocked = Set(settings.basics.excludedItems.map(clean))
         let allowed = settings.pickupNames
         let chestNames = Set(layout.chestNames.map(clean))
@@ -249,6 +250,6 @@ extension Detector {
             return stack.analysis(obs, height: settings.tools.pickupHeight)
         }
         if let first { return first }
-        return hold(obs.items.isEmpty ? "未找到可操作提示" : "没有符合规则的物品或交互")
+        return hold("没有符合规则的物品或交互")
     }
 }

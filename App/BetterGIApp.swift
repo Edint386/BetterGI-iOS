@@ -290,7 +290,17 @@ struct HomeView: View {
                     }
                     if !run.recent.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("本轮记录").font(.headline)
+                            HStack {
+                                Text("本轮记录").font(.headline)
+                                Spacer()
+                                if !run.state.responses.entries.isEmpty {
+                                    NavigationLink {
+                                        ResponseHistoryView(history: run.state.responses, frames: run.state.frames)
+                                    } label: {
+                                        Label("耗时明细", systemImage: "timer").font(.subheadline)
+                                    }.accessibilityIdentifier("responseHistory")
+                                }
+                            }
                             ForEach(Array(run.recent.enumerated()), id: \.offset) { _, line in
                                 Text(line).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
                             }

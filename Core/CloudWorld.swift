@@ -79,8 +79,13 @@ struct CloudWorld: Decodable {
         let missingChest = settings.basics.chests && boxes.contains { icon in
             !rows.contains { abs($0.rect.midY - icon.y) < 0.02 }
         }
+        // A verified, complete “调查” label is already handled by its own switch.
+        // Only an unresolved magnifier (e.g. “调查机关”) needs the extra-interaction OCR.
         let extra = settings.tools.extraInteractions
-        guard missingChest || (extra && !lenses.isEmpty) ||
+        let missingInteraction = extra && lenses.contains { icon in
+            !rows.contains { $0.text == "调查" && abs($0.rect.midY - icon.y) < 0.02 }
+        }
+        guard missingChest || missingInteraction ||
                 ((settings.pickupEnabled || extra) && hasOtherText(gray, area: area, known: known)) else {
             return rows
         }

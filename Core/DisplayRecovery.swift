@@ -52,8 +52,9 @@ public struct DisplayRecovery: Sendable {
         if start == nil {
             start = now
             interruptions += 1
-            lastReason = reason
         }
+        // Report the current issue without resetting the original recovery deadline.
+        lastReason = reason
         candidate = nil
         candidateTime = nil
         if let stop = expired(at: now) { return stop }

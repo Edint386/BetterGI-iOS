@@ -76,9 +76,9 @@ struct TaskState: Sendable {
         return view
     }
 
-    func waitingForPickupRefresh(capturedAt: Double) -> Bool {
-        guard let sent = pickupAllAt else { return false }
-        return capturedAt - sent < 0.45
+    func pickupRefreshDelay(at time: Double) -> Double {
+        guard let sent = pickupAllAt else { return 0 }
+        return max(0, sent + 0.45 - time)
     }
 
     mutating func observe(_ obs: Observation, at time: Double) {

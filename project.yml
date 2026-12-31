@@ -13,8 +13,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_LANGUAGE: zh-Hans
-    MARKETING_VERSION: "0.6.1"
-    CURRENT_PROJECT_VERSION: 10
+    MARKETING_VERSION: "0.6.2"
+    CURRENT_PROJECT_VERSION: 11
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   BetterGI-iOS:
@@ -135,6 +135,7 @@ targets:
       - App/SessionAudio.swift
       - App/SessionBackground.swift
       - App/PhoneSession.swift
+      - App/ResponseHistoryView.swift
       - App/SampleScene.swift
       - path: Vendor/Poki
         excludes: ["LICENSE", "NOTICE.md"]

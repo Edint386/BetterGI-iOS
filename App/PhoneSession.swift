@@ -15,7 +15,7 @@ struct SessionUpdate: Sendable {
     var touchTime = 0.0
     var expiredFrames = 0
     var unreadableFrames = 0
-    var lastDecisionMS = 0
+    var responses = ResponseHistory()
     var skillEnd: Date?
     var burstEnd: Date?
     var displayPauses = 0
@@ -27,7 +27,9 @@ struct SessionUpdate: Sendable {
         let recognition = Int(1000 * analysisTime / Double(frames))
         let delivery = sent > 0 ? " · 触摸 \(Int(1000 * touchTime / Double(sent))) ms" : ""
         let errors = unreadableFrames == 0 ? "" : " · 识别中断 \(unreadableFrames) 帧"
-        let last = lastDecisionMS == 0 ? "" : "\n上次点按从读屏到派发完成 \(lastDecisionMS) ms"
+        let last = responses.entries.first.map {
+            "\n最近\($0.deliveryMS == nil ? "建议" : "操作") · \($0.kind.title) \($0.totalMS) ms"
+        } ?? ""
         return "平均读屏 \(capture) ms · 识别 \(recognition) ms" + delivery + " · 过期 \(expiredFrames) 帧" + errors + last
     }
     var access: AutomationCheck?
@@ -46,7 +48,7 @@ struct PhoneFailure: LocalizedError {
 final class PhoneSession: @unchecked Sendable {
     private static let lastFoodKey = "device.lastFoodUse"
     private static let queue = DispatchQueue(label: "com.edint.BetterGITouch.phone", qos: .userInitiated)
-    private let lock = NSLock()
+    private let lock = NSCondition()
     private var stopped = false
     // 主线程只发布配置和可见性。任何一次变化都会让正在识别的旧帧失效。
     private struct Input {
@@ -61,6 +63,7 @@ final class PhoneSession: @unchecked Sendable {
         lock.withLock {
             input.settings = settings
             input.revision &+= 1
+            lock.signal()
         }
     }
 
@@ -69,6 +72,7 @@ final class PhoneSession: @unchecked Sendable {
             guard input.assistantVisible != visible else { return }
             input.assistantVisible = visible
             input.revision &+= 1
+            lock.signal()
         }
     }
 
@@ -78,7 +82,22 @@ final class PhoneSession: @unchecked Sendable {
     private var cancelled: Bool { lock.withLock { stopped } }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    func cancel() { lock.withLock { stopped = true } }
+    func cancel() {
+        lock.withLock {
+            stopped = true
+            lock.signal()
+        }
+    }
+
+    // One serial worker waits here. Stop, settings and scene changes wake it immediately,
+    // including a change that raced the transition from a native call to this wait.
+    private func waitForNextFrame(_ seconds: Double, revision: UInt64) {
+        guard seconds > 0 else { return }
+        lock.withLock {
+            guard !stopped, input.revision == revision else { return }
+            _ = lock.wait(until: Date(timeIntervalSinceNow: seconds))
+        }
+    }
 
     /// 与正式运行共用队列和系统授权路径。引导验证不创建识别循环，也不发送任何触摸。
     static func probe(automation: Bool) async -> AutomationCheck {
@@ -165,6 +184,11 @@ final class PhoneSession: @unchecked Sendable {
                 var previousAfterClaim = false
                 var previousContext: ScanContext?
                 var recovery = DisplayRecovery()
+                #if targetEnvironment(simulator)
+                // The setup transition itself may have registered display interruptions.
+                var simulateDisplayChange = initial.region == .fixture &&
+                    ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1"
+                #endif
                 var cooldowns = SkillClock()
 
                 func resetSignals() {
@@ -232,19 +256,19 @@ final class PhoneSession: @unchecked Sendable {
                     }
                     if input.assistantVisible || !input.settings.hasActions {
                         pause(input.settings.hasActions ? waitForGame : "已暂停，等待开启功能")
-                        Thread.sleep(forTimeInterval: 0.25)
+                        self.waitForNextFrame(0.25, revision: revision)
                         continue
                     }
                     if device.screenLocked() {
                         pause("锁屏期间已暂停，解锁并返回游戏后继续")
-                        Thread.sleep(forTimeInterval: 0.75)
+                        self.waitForNextFrame(0.75, revision: revision)
                         continue
                     }
                     // 暂停期间只查询前台。运行时由原生截图前、后的同一轮窗口检查核实目标。
                     guard ((entered && !recovery.isWaiting) || device.frontBundleID() == target),
                           self.valid(revision) else {
                         pause("游戏不在前台，已暂停读屏和点击")
-                        Thread.sleep(forTimeInterval: 0.20)
+                        self.waitForNextFrame(0.20, revision: revision)
                         continue
                     }
                     // 切换应用和旋转时，前台 PID 可能先于窗口和触摸坐标稳定。
@@ -255,17 +279,22 @@ final class PhoneSession: @unchecked Sendable {
                         update(state)
                     }
                     if let foregroundAt, self.now - foregroundAt < 0.12 {
-                        Thread.sleep(forTimeInterval: 0.04)
+                        self.waitForNextFrame(foregroundAt + 0.12 - self.now, revision: revision)
                         continue
                     }
                     var cadence = 0.10
                     try autoreleasepool {
                         #if targetEnvironment(simulator)
                         // 仅在独立 QA 客户端注入一次丢帧，验证已累积的确认帧不会跨错误复用。
-                        if input.settings.region == .fixture && state.frames == 1 && recovery.interruptions == 0 &&
-                            ProcessInfo.processInfo.environment["TOUCH_BASIC_QA"] == "1" {
-                            state.diagnostics = "QA 模拟 display_changed_during_screenshot"
-                            try hold(recovery.interrupt("display_changed_during_screenshot", now: self.now))
+                        if simulateDisplayChange && state.frames == 1 {
+                            simulateDisplayChange = false
+                            let code = "display_changed_during_screenshot"
+                            let result = recovery.interrupt(code, now: self.now)
+                            if case .waiting(let message) = result {
+                                try hold(.waiting("QA 模拟 \(code) · \(message)"))
+                            } else {
+                                try hold(result)
+                            }
                             return
                         }
                         #endif
@@ -393,11 +422,13 @@ final class PhoneSession: @unchecked Sendable {
                         state.burstEnd = endDate(cooldowns.burstEnd,state.burstEnd)
                         state.readTime += (received - loopStart) + (checked - analyzed)
                         state.analysisTime += analyzed - received
+                        if repeated { state.responses.reusedFrame() }
                         if checked - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
                         cadence = result.observation.hasDialogueAnchor || result.observation.hasIntertitle ? 0.08 : 0.10
                         #if targetEnvironment(simulator)
                         state.diagnostics = "[\(Int(pixels.width))×\(Int(pixels.height)), 截图 \(Int((received-capturedAt)*1000))ms, 识别 \(Int((analyzed-received)*1000))ms, 复用 \(repeated), \(result.reason)]"
-                        if settings.region == .fixture && (settings.basics.chests || settings.tools.dailyReward || settings.tools.cook) {
+                        if settings.region == .fixture && (!settings.useCloudWorld || settings.basics.chests ||
+                            settings.tools.dailyReward || settings.tools.cook) {
                             let labels = result.observation.items + result.observation.pageLabels + result.observation.controls
                             state.diagnostics += " " + labels.map { "\($0.text)(\(Int($0.confidence * 100)))" }.joined(separator: ",")
                         }
@@ -410,6 +441,8 @@ final class PhoneSession: @unchecked Sendable {
                         case .waiting(let why):
                             state.status = why
                         case .preview(let action):
+                            state.responses.record(action.kind, start: loopStart, received: received, analyzed: analyzed,
+                                                   delivered: nil, reused: repeated)
                             state.proposed += 1
                             state.status = "只观察 · \(action.kind.title)"
                         case .tap(let action):
@@ -450,6 +483,7 @@ final class PhoneSession: @unchecked Sendable {
                                 return stamp.stillValid(bundle: front, current: finalSpace, generation: device.generation(),
                                                         now: self.now, locked: locked) && self.valid(revision)
                             }
+                            let delivered = self.now
                             if outcome.delivery == .notSent {
                                 if self.now - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
                                 pause("系统未发出点按，等待重新确认游戏画面")
@@ -474,9 +508,10 @@ final class PhoneSession: @unchecked Sendable {
                             if settings.tools.waitForSpeech && [.advance,.choose,.hangoutSkip].contains(action.kind) {
                                 speech.disarm()
                             }
-                            nextPolicy.delivered(action, at: self.now)
-                            state.touchTime += self.now - dispatchStart
-                            state.lastDecisionMS = Int(1000 * (self.now - loopStart))
+                            nextPolicy.delivered(action, at: delivered)
+                            state.touchTime += delivered - dispatchStart
+                            state.responses.record(action.kind, start: loopStart, received: received, analyzed: analyzed,
+                                                   delivered: delivered, reused: repeated)
                             state.sent += 1
                             state.status = "已发送 · \(action.kind.title)"
                         }
@@ -484,8 +519,9 @@ final class PhoneSession: @unchecked Sendable {
                         update(state)
                     }
                     // 一轮读屏本身已经较慢时，不再在它之后固定睡 200 ms。
-                    let remaining = cadence - (self.now - loopStart)
-                    if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+                    let finished = self.now
+                    let remaining = max(cadence - (finished - loopStart), policy.pickupRefreshDelay(at: finished))
+                    self.waitForNextFrame(remaining, revision: revision)
                 }
                 state.status = "已停止"
             } catch {

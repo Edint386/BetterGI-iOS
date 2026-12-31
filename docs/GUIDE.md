@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [首次准备](#首次准备) · [使用步骤](#使用步骤) · [日常与探索](#日常与探索) · [构建与复核](#构建与复核)
 
-**0.6.1（构建 10） · iPhone 桌面显示「BGI 手机版」**
+**0.6.2（构建 11） · iPhone 桌面显示「BGI 手机版」**
 
 非官方的 iPhone 触屏辅助项目。使用 SwiftUI、Vision 和 Poki 的本机控制组件，目标为 iOS 18 及以上的中文触摸界面。与 BetterGI、Poki、米哈游及 HoYoverse 无官方关联。保留旧版应用标识 `com.edint.BetterGITouch` 和本地设置，支持同签名覆盖升级。
 
@@ -106,7 +106,15 @@
 
 这是 iOS 的后台任务状态，与游戏内一次识别失败是两回事。「系统管理」模式可能因系统收回时间而结束。持续运行模式下若静音音频无法启动且没有可用的定位辅助，也可能回退到系统管理。应用内停止、实时活动停止和系统面板取消均按正常结束处理。真正的自动化失效、后台时间耗尽和触摸结果不明会分别显示。进程被直接终止时只能确定上次没有正常结束。
 
-助手首页会显示平均读屏、识别和触摸耗时，以及上次点按所在帧从开始读屏到收到派发结果的时间。这不包括游戏从收到操作到下一画面出现所花的时间。退出应用后仅保留结束类型，不保存游戏截图、识别文字或后台位置。
+### 排查识别和点按延迟
+
+回到助手后，在首页「本轮记录 → [耗时明细](screens/062-timings.png)」查看最近 8 次建议或操作。列表按发生时间倒序排列，开启下一轮会清空。只记录操作类别、计数和耗时，不保存本轮游戏截图、文字、位置或音频。
+
+- **读屏**包含本帧的前台、锁屏检查和获取画面。切换应用、控制中心和折叠屏切换期间会暂停，回到游戏后重新确认。
+- **识别**包含图像解码、图标匹配和必要的文字识别。显示「复用」表示游戏画面字节和识别条件都与上一次相同。
+- **校验与派发**包含触摸前的复核和等待系统触摸回执。只观察时不发出操作，因而没有这一段。
+
+这里的总时间只覆盖产生建议或发出操作的那一帧。多帧确认、动画等待、云游戏串流和服务器响应都会影响实际体感。全拾取后会等 450 毫秒再获取新图，避免读取尚未收起的列表。
 
 ### 拾取名单与上游对应关系
 
@@ -208,6 +216,8 @@ python3 Scripts/check_screens.py --teleport /path/to/probe-core/tests/fixtures/t
 
 备好以下七张大世界与地图样本，加上凯瑟琳菜单 `guild.jpg` 和非游戏负例 `other.jpg` 后，可在项目根目录直接运行 `bash Scripts/check_cloud.sh /path/to/cloud-screens`。这个脚本只做本地回放，不安装 App、不发触摸。单独运行各项或核对特征时可参考以下命令。
 
+其中 `LiveBench` 会将样本转为 JPEG，预热一次，再统计三次解码与识别耗时的中位数，单位为毫秒。同目录可选放入 `IMG_9420.PNG`、`IMG_9421.PNG`、`IMG_9423.PNG`、`IMG_9424.PNG` 和名为 `choice.png` 的「转动花瓶」截图，测试启用邀约后的普通对白、指定选项和暂停词。
+
 ```bash
 screens=/path/to/cloud-screens
 field=("$screens/outer.png" "$screens/inner.png" "$screens"/IMG_945{2,3,4,6,7}.PNG)
@@ -263,6 +273,8 @@ bash Scripts/benchmark_choices.sh --simulator "$SIMULATOR_UDID" build/QA/Build/P
 # 使用上述七张图，核对八次触摸与负例
 products=build/QA/Build/Products/Debug-iphonesimulator
 python3 Scripts/probe.py "$SIMULATOR_UDID" "$products" --field "${field[@]}"
+# 可在专用 Duo 模拟器附带核对耗时明细。输出文件须不存在。
+python3 Scripts/probe.py "$SIMULATOR_UDID" "$products" --field "${field[@]}" --timing-report "$products/timings.png"
 # 在识别中断后重读凯瑟琳截图，核对进入派遣、领取、再次派遣和商店负例
 python3 Scripts/probe.py "$SIMULATOR_UDID" "$products" --guild "$screens/guild.jpg"
 # 插入一次切换系统设置、回到助手修改参数和 65 秒暂停

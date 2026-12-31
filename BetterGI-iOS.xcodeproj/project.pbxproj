@@ -52,6 +52,7 @@
 		A90EF32B84E546A253DE9DB3 /* TouchCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0C6137A1B72CA27430D5E7E8 /* TouchCore */; };
 		A96D3B50E4DC647966AAD2D3 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 89019891FD15DA945A802A3B /* LICENSE */; };
 		AA8E77DC4179163F43A55B9F /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C4EAE0E1F158A1AE83BD915A /* WidgetKit.framework */; };
+		AB065B930D6B876CB6E92BF8 /* ResponseHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A41242BF342A7CC420B023 /* ResponseHistoryView.swift */; };
 		ADCBA10BC9DBBE6D505FA973 /* RecoveryWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BF2A363E15F0BA13D95361 /* RecoveryWorker.swift */; };
 		BC1F593FCB3FBB8FE94DB277 /* LocalDeveloperService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8EE9719DBEC834B14F3947 /* LocalDeveloperService.swift */; };
 		BDC7A9DADF2B4CB592552EB0 /* SampleScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = B003C2912C03984991E77926 /* SampleScene.swift */; };
@@ -66,6 +67,7 @@
 		E12B2846BC455589E8F6D220 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F3D6C79E61D5C60FCB7A0524 /* CoreLocation.framework */; };
 		E7D41357D5287A424E5EB1F8 /* BasicScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3787A35987A4B0BCF460D1AF /* BasicScreens.swift */; };
 		F00A75FE01A9F650C98F27BD /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 561121609CB28FABCC5F3BF7 /* Vision.framework */; };
+		F77BC1AF8C846175FA082B3C /* ResponseHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A41242BF342A7CC420B023 /* ResponseHistoryView.swift */; };
 		F82E135A3732A3D70E096266 /* SessionBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1157672E8DF7356E21264722 /* SessionBackground.swift */; };
 		FDFEC1215FACC0B97EFA77E0 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F27D72E7736D280379F8F542 /* ActivityKit.framework */; };
 		FE54BB2D8EAD0F4D2E929BF6 /* CalibrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEBE37A93246860088C991D7 /* CalibrationView.swift */; };
@@ -154,6 +156,7 @@
 		E5F634FCB9789622AABBDDCF /* RecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryView.swift; sourceTree = "<group>"; };
 		E73A368AEC45E54FBF33C963 /* NOTICE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = NOTICE.md; sourceTree = "<group>"; };
 		E7BC867A0DEAABB932CA7483 /* TouchFixture.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TouchFixture.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0A41242BF342A7CC420B023 /* ResponseHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponseHistoryView.swift; sourceTree = "<group>"; };
 		F14AC89F48B1C581B7FBAA85 /* BasicSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicSettingsView.swift; sourceTree = "<group>"; };
 		F27D72E7736D280379F8F542 /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
 		F3D6C79E61D5C60FCB7A0524 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = System/Library/Frameworks/CoreLocation.framework; sourceTree = SDKROOT; };
@@ -295,6 +298,7 @@
 				0F41991C98F405FE83C358B9 /* RecoveryStorage.swift */,
 				E5F634FCB9789622AABBDDCF /* RecoveryView.swift */,
 				43BF2A363E15F0BA13D95361 /* RecoveryWorker.swift */,
+				F0A41242BF342A7CC420B023 /* ResponseHistoryView.swift */,
 				4C817ADECAE62F297D46472A /* RunController.swift */,
 				B003C2912C03984991E77926 /* SampleScene.swift */,
 				726F7E24E421AFE5D007114A /* SessionAudio.swift */,
@@ -562,6 +566,7 @@
 				3E9A1788741EA5575200DC29 /* Probe.swift in Sources */,
 				6D70846B904643F8D3F1FA23 /* ReadinessProbe.swift in Sources */,
 				19FF5422DA081E297F0E1FE7 /* RecoveredNative.m in Sources */,
+				AB065B930D6B876CB6E92BF8 /* ResponseHistoryView.swift in Sources */,
 				D982EE276270FF2D38D417DF /* SampleScene.swift in Sources */,
 				6392AAE85C733D6E8EE7D694 /* SessionAudio.swift in Sources */,
 				A03E6E43444AA5E0A9A7480E /* SessionBackground.swift in Sources */,
@@ -589,6 +594,7 @@
 				0D3943619ECFC2733F6D2E03 /* RecoveryStorage.swift in Sources */,
 				52AA35381138F8DACA4793EC /* RecoveryView.swift in Sources */,
 				ADCBA10BC9DBBE6D505FA973 /* RecoveryWorker.swift in Sources */,
+				F77BC1AF8C846175FA082B3C /* ResponseHistoryView.swift in Sources */,
 				9DE17CA7660CCB2BEF26295C /* RunController.swift in Sources */,
 				BDC7A9DADF2B4CB592552EB0 /* SampleScene.swift in Sources */,
 				CBFBAEC903326D7B8F254F91 /* SessionActivity.swift in Sources */,
@@ -677,7 +683,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -692,7 +698,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.6.1;
+				MARKETING_VERSION = 0.6.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -848,7 +854,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -869,7 +875,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.6.1;
+				MARKETING_VERSION = 0.6.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

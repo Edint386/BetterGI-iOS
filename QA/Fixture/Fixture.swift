@@ -23,7 +23,7 @@ struct TouchFixture: App {
     private let isDialogue = ProcessInfo.processInfo.environment["TOUCH_INNER_QA"] == "1"
     private let frames = [9420, 9421, 9432, 9423, 9424, 9419]
 
-    func screenshot() -> UIImage? {
+    func screenshot(fitting panel: CGSize) -> UIImage? {
         if batch { return UIImage(contentsOfFile: URL.documentsDirectory.appendingPathComponent("batch.png").path) }
         if movement { return UIImage(contentsOfFile:URL.documentsDirectory.appendingPathComponent("movement.png").path) }
         if daily {
@@ -31,7 +31,7 @@ struct TouchFixture: App {
             return UIImage(contentsOfFile:URL.documentsDirectory.appendingPathComponent("daily.jpg").path)
         }
         if guild {
-            if step > 0 { return BasicScreens.image(min(step + 5, 8)) }
+            if step > 0 { return BasicScreens.image(min(step + 5, 8), fitting: panel) }
             return UIImage(contentsOfFile: URL.documentsDirectory.appendingPathComponent("guild.jpg").path)
         }
         if field {
@@ -59,14 +59,14 @@ struct TouchFixture: App {
                     } else if (cooking && step > 0) || (movement && step > 1) {
                         Color.teal
                     } else if basics {
-                        Image(uiImage: BasicScreens.image(step)).resizable()
+                        Image(uiImage: BasicScreens.image(step, fitting: geo.size)).resizable()
                     } else if choice && step == 1 {
                         Color.teal
                         Label("已收到选项点击", systemImage: "checkmark.circle.fill").foregroundStyle(.white)
                     } else if field && resume && step == 1 && !resumed {
                         Color.teal
                     } else if isDialogue || choice || field || guild || daily || movement || batch {
-                        if let image = screenshot() {
+                        if let image = screenshot(fitting: geo.size) {
                             Group {
                                 if choice && moving {
                                     // 模拟云游戏压缩及 1 到 3 像素漂移，避免只验证全屏静态缓存。
@@ -108,7 +108,9 @@ struct TouchFixture: App {
                         Color.green
                         Label("收到了两次正确点击", systemImage: "checkmark.seal.fill")
                             .font(.title).foregroundStyle(.white).accessibilityIdentifier("verified")
-                    } else if let image = try? SampleScene.image(step == 0 ? .world : .dialogue) {
+                    } else if step == 0 {
+                        Image(uiImage: BasicScreens.pickup(fitting: geo.size)).resizable()
+                    } else if let image = try? SampleScene.image(.dialogue) {
                         Image(decorative: image, scale: 1).resizable()
                     }
                 }

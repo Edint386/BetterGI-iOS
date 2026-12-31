@@ -47,6 +47,12 @@ public struct SessionPolicy: Sendable {
 
     public func context(at now: Double) -> ScanContext { tasks.context(at: now, settings: settings) }
 
+    /// Do not pay for screenshots the policy would necessarily discard. Use a fresh
+    /// screenshot after this delay; time alone never proves the items have gone.
+    public func pickupRefreshDelay(at now: TimeInterval) -> TimeInterval {
+        tasks.pickupRefreshDelay(at: now)
+    }
+
     public func awaitingReward(at now: TimeInterval) -> Bool {
         guard let claim else { return false }
         return now >= claim.time && now - claim.time < 12
@@ -109,7 +115,7 @@ public struct SessionPolicy: Sendable {
         lastStamp = stamp
         // A frame captured during the collection animation cannot authorize a retry,
         // even if a slow OCR pass happens to finish after the animation has ended.
-        if tasks.waitingForPickupRefresh(capturedAt: stamp.capturedAt) {
+        if pickupRefreshDelay(at: stamp.capturedAt) > 0 {
             consecutive = 0
             return .waiting("等待全拾取结果")
         }

@@ -48,4 +48,16 @@ final class DisplayRecoveryTests: XCTestCase {
         _ = r.accept(try stamp(2), orientation: 3, now: 2.1)
         if case .stop = r.accept(try stamp(3, generation: 2), orientation: 3, now: 3.1) {} else { XCTFail() }
     }
+
+    func testChangedReasonUpdatesMessageWithoutRestartingTimer() {
+        var recovery = DisplayRecovery(timeout: 8)
+        _ = recovery.interrupt("target_interrupted", now: 1)
+        let next = recovery.interrupt("capture_panel_changed", now: 7)
+        guard case .waiting(let message) = next else { return XCTFail() }
+        XCTAssertTrue(message.contains("Duo"))
+        XCTAssertFalse(message.contains("前台"))
+        XCTAssertEqual(recovery.interruptions, 1)
+        guard case .stop(let reason) = recovery.expired(at: 9) else { return XCTFail() }
+        XCTAssertTrue(reason.contains("Duo"))
+    }
 }

@@ -37,6 +37,9 @@ struct InnerScreen: Decodable {
         // 选项优先。即使继续标记仍停留在动画里，也不会覆盖选项。
         let column = Int((Double(bubbleX) * Double(gray.width) / 569).rounded())
         let rows = gray.iconRows(bubble, column: column + offset, area: area, threshold: minBubbleScore)
+        if settings.tools.hangout, let special = try Hangout.options(
+            gray, image: optionImage, ordinaryBubbles: rows, settings: settings, layout: layout
+        ) { return special }
         if rows.isEmpty {
             guard let signature = gray.captionSignature(in: text) else {
                 return Analysis(observation: obs, action: nil, reason: "剧情过渡，等待首字")
