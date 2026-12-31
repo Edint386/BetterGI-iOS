@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--keep-list", action="store_true", help="全拾取后保留两行，检查逐件补拾")
     mode.add_argument("--guild", type=Path, help="凯瑟琳截图，后接模拟领取、再次派遣和商店负例")
     mode.add_argument("--daily", type=Path, help="凯瑟琳每日委托原图，后接 12 个模拟步骤和商店负例")
+    mode.add_argument("--journey", nargs=2, type=Path, help="9453 大世界原图、凯瑟琳菜单。测试尘歌壶、委托转派遣、礼物和提竿")
     mode.add_argument("--movement", type=Path, help="仅在测试程序内模拟宝箱标记与摇杆，使用 9453 原图")
     mode.add_argument("--cook", action="store_true", help="仅在测试程序内跟踪模拟火候条并核实停止键")
     parser.add_argument("--resume", action="store_true", help="配合 --field，验证切出、修改参数、等候超过一分钟后自动恢复")
@@ -75,6 +76,9 @@ def main():
             (events.parent / "choice.png").unlink(missing_ok=True)
         if args.guild:
             (events.parent / "guild.jpg").unlink(missing_ok=True)
+        if args.journey:
+            for file in ("world.png", "guild.jpg"):
+                (events.parent / file).unlink(missing_ok=True)
         if args.daily:
             (events.parent / "daily.jpg").unlink(missing_ok=True)
         if args.movement:
@@ -134,6 +138,10 @@ def check_taps(args, device, probe, events):
     if args.daily:
         launch_env["SIMCTL_CHILD_TOUCH_DAILY_QA"] = "1"
         shutil.copyfile(args.daily, events.parent / "daily.jpg")
+    if args.journey:
+        launch_env["SIMCTL_CHILD_TOUCH_JOURNEY_QA"] = "1"
+        for src, file in zip(args.journey, ("world.png", "guild.jpg")):
+            shutil.copyfile(src, events.parent / file)
     if args.guild:
         launch_env["SIMCTL_CHILD_TOUCH_GUILD_QA"] = "1"
         shutil.copyfile(args.guild, events.parent / "guild.jpg")
@@ -174,7 +182,7 @@ def check_taps(args, device, probe, events):
         if not switched and "切换到原神" in text:
             sim("launch", device, FIXTURE, env=launch_env)
             switched = True
-            deadline = time.monotonic() + (180 if args.field or args.guild or args.daily else 135 if args.basics else 65)
+            deadline = time.monotonic() + (180 if args.field or args.guild or args.daily or args.journey else 135 if args.basics else 65)
         if events.exists():
             lines = events.read_text().strip().splitlines()
             if len(lines) > count:
@@ -184,7 +192,21 @@ def check_taps(args, device, probe, events):
                 raise SystemExit("等待下一次日常点击超时，请核对最后一个实际落点")
             if any("miss" in line for line in lines):
                 raise SystemExit("点位偏移 " + str(lines))
-            if args.movement or args.cook or args.batch:
+            if args.journey:
+                expected = ["打开尘歌壶所在背包", "进入小道具分类", "选择尘歌壶", "放置尘歌壶", "进出尘歌壶",
+                            "领取每日委托奖励", "收起奖励", "进入探索派遣", "领取派遣奖励", "再次派遣",
+                            "领取礼物", "领取礼物", "上钩提竿"]
+                sent = re.findall(r"已发送 · (.+?) \[", text)
+                if len(lines) > len(expected) or sent != expected[:len(sent)] or any(
+                    not line.startswith(f"{n} hit ") for n, line in enumerate(lines, 1)
+                ):
+                    raise SystemExit("尘歌壶、派遣、礼物或提竿顺序不正确")
+                holds = {s.split("/")[0] for s in text.splitlines() if f"/{len(expected)} 已提竿" in s and "截图 " in s}
+                if sent == expected and len(lines) == len(expected) and len(holds) >= 2:
+                    verify_timings(text, lines)
+                    print("接收端记录", lines)
+                    return
+            elif args.movement or args.cook or args.batch:
                 if args.batch:
                     expected = ["全拾取", "拾取", "拾取"] if args.keep_list else ["全拾取"]
                     if len(lines) >= 2 and int(lines[1].split("gap=")[1].split("ms")[0]) < 430:

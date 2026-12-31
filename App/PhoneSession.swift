@@ -423,7 +423,8 @@ final class PhoneSession: @unchecked Sendable {
                         state.readTime += (received - loopStart) + (checked - analyzed)
                         state.analysisTime += analyzed - received
                         if repeated { state.responses.reusedFrame() }
-                        if checked - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
+                        let usableFor = result.action?.kind.maximumFrameAge ?? Layout.standard.maxAge
+                        if checked - capturedAt > usableFor { state.expiredFrames += 1 }
                         cadence = result.observation.hasDialogueAnchor || result.observation.hasIntertitle ? 0.08 : 0.10
                         #if targetEnvironment(simulator)
                         state.diagnostics = "[\(Int(pixels.width))×\(Int(pixels.height)), 截图 \(Int((received-capturedAt)*1000))ms, 识别 \(Int((analyzed-received)*1000))ms, 复用 \(repeated), \(result.reason)]"
@@ -479,13 +480,15 @@ final class PhoneSession: @unchecked Sendable {
                                 let locked = device.screenLocked()
                                 if settings.tools.waitForSpeech && [.advance,.choose,.hangoutSkip].contains(action.kind),
                                    speech.state(at:self.now) != .quiet { return false }
-                                if action.kind == .cook && self.now-capturedAt > 0.50 { return false }
+                                if self.now - capturedAt > action.kind.maximumFrameAge { return false }
                                 return stamp.stillValid(bundle: front, current: finalSpace, generation: device.generation(),
                                                         now: self.now, locked: locked) && self.valid(revision)
                             }
                             let delivered = self.now
                             if outcome.delivery == .notSent {
-                                if self.now - capturedAt > Layout.standard.maxAge { state.expiredFrames += 1 }
+                                if checked - capturedAt <= usableFor && self.now - capturedAt > usableFor {
+                                    state.expiredFrames += 1
+                                }
                                 pause("系统未发出点按，等待重新确认游戏画面")
                                 return
                             }

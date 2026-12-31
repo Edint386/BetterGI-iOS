@@ -41,6 +41,9 @@ struct InnerScreen: Decodable {
             gray, image: optionImage, ordinaryBubbles: rows, settings: settings, layout: layout
         ) { return special }
         if rows.isEmpty {
+            guard settings.basics.advanceDialogue else {
+                return Analysis(observation: obs, action: nil, reason: "普通对白由你推进")
+            }
             guard let signature = gray.captionSignature(in: text) else {
                 return Analysis(observation: obs, action: nil, reason: "剧情过渡，等待首字")
             }
@@ -74,6 +77,9 @@ struct InnerScreen: Decodable {
             }
             obs.options.append(label)
             obs.markedOptions.append(label)
+            if settings.basics.preferHighlighted, CloudInteractions.highlighted(image, rect: label.rect) {
+                obs.highlightedOptions.append(label)
+            }
         }
         return Detector.decide(obs, settings: settings, layout: layout)
     }

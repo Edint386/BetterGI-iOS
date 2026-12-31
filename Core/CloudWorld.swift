@@ -85,19 +85,32 @@ struct CloudWorld: Decodable {
         let missingInteraction = extra && lenses.contains { icon in
             !rows.contains { $0.text == "调查" && abs($0.rect.midY - icon.y) < 0.02 }
         }
+        let pot = settings.tools.pot != .off
         guard missingChest || missingInteraction ||
-                ((settings.pickupEnabled || extra) && hasOtherText(gray, area: area, known: known)) else {
+                ((settings.pickupEnabled || extra || pot) && hasOtherText(gray, area: area, known: known)) else {
             return rows
         }
         let crop = CGRect(x: 0.615, y: area.minY, width: 0.193, height: area.height)
-        let labels = try Detector.read(detail(), in: crop, vocabulary: settings.allowedItems + layout.chestNames +
-                                       (extra ? settings.tools.interactions : []))
+        let sharp = try detail()
+        let raw = try Detector.read(sharp, in: crop, vocabulary: settings.allowedItems + layout.chestNames +
+                                    (extra ? settings.tools.interactions : []) + (pot ? SereniteaPot.vocabulary : []))
+        let labels = missingChest ? try WorldText.refine(raw, in: sharp, settings: settings,
+                                                         layout: layout, chestRows: boxes) : raw
         for label in labels {
             let rect = label.rect
             guard rect.minX < 0.646, rect.height < 0.05,
                   !rows.contains(where: { abs($0.rect.midY - rect.midY) < 0.02 }) else { continue }
             let boxIcon = boxes.contains { abs($0.y - rect.midY) < 0.02 }
             let lens = lenses.contains { abs($0.y - rect.midY) < 0.02 }
+            if pot && label.text.contains("尘歌壶") {
+                let icon = CGRect(x: 0.59, y: rect.midY-0.016, width: 0.021, height: 0.032)
+                if !boxIcon && !lens && labels.count == 1 && known.isEmpty &&
+                    gray.hasEdges(in: icon) && gray.hasPickupButton(at: rect.midY) {
+                    observation.potRow = label
+                }
+                observation.interactionIconVisible = true
+                continue
+            }
             if extra, !boxIcon, Detector.additionalInteraction(label.text, settings: settings, layout: layout) {
                 let icon = CGRect(x: 0.59, y: rect.midY-0.016, width: 0.021, height: 0.032)
                 if lens || (gray.hasEdges(in: icon) && gray.hasPickupButton(at: rect.midY)) { rows.append(label) }

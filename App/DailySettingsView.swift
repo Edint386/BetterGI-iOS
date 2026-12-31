@@ -19,6 +19,11 @@ struct DailySettingsView: View {
                         words: $run.settings.tools.otherRewardPages,
                         help: "仅添加确定为免费领取的页面。同一行出现多个按钮或识别到消费、自选提示时暂停。")
                     Toggle("收起领取结果", isOn: $run.settings.basics.dismissRewards)
+                    NavigationLink {
+                        GiftSettingsView()
+                    } label: {
+                        LabeledContent("礼物图标领奖", value: run.settings.tools.claimGifts ? "已开启" : "关闭")
+                    }.accessibilityIdentifier("giftSettings")
                 }
                 NavigationLink {
                     AutomaticEntryView()
@@ -56,6 +61,16 @@ struct DailySettingsView: View {
                 } label: {
                     Label("食物与烹饪", systemImage: "fork.knife")
                 }.accessibilityIdentifier("provisions")
+                NavigationLink {
+                    PotSettingsView()
+                } label: {
+                    LabeledContent("快速进出尘歌壶", value: run.settings.tools.pot.title)
+                }.accessibilityIdentifier("potSettings")
+                NavigationLink {
+                    FishingSettingsView()
+                } label: {
+                    LabeledContent("钓鱼辅助", value: run.settings.tools.autoHook ? "上钩提竿" : "关闭")
+                }.accessibilityIdentifier("fishingSettings")
             } header: {
                 Text("探索与剧情")
             }
@@ -76,6 +91,98 @@ struct DailySettingsView: View {
         .navigationTitle("日常与探索")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+    }
+}
+
+private struct GiftSettingsView: View {
+    @EnvironmentObject var run: RunController
+    var body: some View {
+        Form {
+            Section {
+                Toggle("识别已标记的礼物", isOn: $run.settings.tools.claimGifts)
+                    .disabled(!run.settings.giftReady(on: run.screenSize) && !run.settings.tools.claimGifts)
+                    .accessibilityIdentifier("giftIcons")
+                NavigationLink("学习领取图标") { ControlLearningView(initial: .claimGift) }
+                    .disabled(run.state.running)
+            } footer: {
+                Text("选择完整页面标题，只标记免费奖励页右侧、当前可领取的礼物。标题和画幅都相同时，按从上到下的顺序查找这一列。文字领取按钮优先。")
+            }
+            let marks = run.settings.tools.learned.filter { $0.role == .claimGift }
+            Section {
+                if !run.settings.giftReady(on: run.screenSize) {
+                    Text("当前画幅尚未标记可用的礼物，只会检查文字按钮。").foregroundStyle(.secondary)
+                }
+                ForEach(Array(marks.enumerated()), id: \.offset) { _, item in
+                    LabeledContent(item.boundPage ?? "未设置", value: String(format: "%.3f", item.aspect))
+                }
+            } header: {
+                Text("页面与画幅")
+            } footer: {
+                Text("每个位置本轮只点一次，最多 30 次，不滚动页面。出现付费、自选、确认或含义不清的提示时请手动处理。只用模拟页面验证过。")
+            }
+        }.navigationTitle("礼物图标领奖").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct FishingSettingsView: View {
+    @EnvironmentObject var run: RunController
+    var body: some View {
+        let ready = run.settings.fishingReady(on: run.screenSize)
+        Form {
+            Section {
+                Toggle("上钩时自动提竿", isOn: $run.settings.tools.autoHook)
+                    .disabled(!ready && !run.settings.tools.autoHook)
+                    .accessibilityIdentifier("autoHook")
+                LabeledContent("当前画幅", value: ready ? "两个图标已保存" : "需要学习两个图标")
+                NavigationLink("学习钓鱼界面和提竿按钮") { ControlLearningView(initial: .fishingHUD) }
+                    .disabled(run.state.running)
+            } footer: {
+                Text("手动选饵、抛竿和控制拉力。两个图标都匹配，并且画面中上部出现上钩提示时，助手才会点击一次提竿。")
+            }
+            Section {
+                Text("1. 在出现上钩提示和提竿按钮时，截取完整横屏画面。")
+                Text("2. 进入学习页面，在画面上方点一个钓鱼时独有的固定图标并保存。避开动态文字和通用关闭键。")
+                Text("3. 将按钮类型换成「上钩时的提竿按钮」，在同一张图上点右下方按钮并保存。")
+            } header: {
+                Text("用一张截图标记两次")
+            } footer: {
+                Text("实验功能。只验证过模拟界面，真实提竿时机和不同屏幕布局仍需核对。")
+            }
+        }.navigationTitle("钓鱼辅助").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PotSettingsView: View {
+    @EnvironmentObject var run: RunController
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("目标方向", selection: $run.settings.tools.pot) {
+                    ForEach(PotDirection.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("potDirection")
+                if !run.worldPreset {
+                    Text("当前画幅或客户端没有启用云·原神 Duo 大世界预设，实际点按不可用。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("手动放好尘歌壶，靠近它。助手只点与方向一致的独立交互行，每轮一次。离开和进入不会相互触发。")
+            }
+            Section {
+                Toggle("从背包自动放置", isOn: $run.settings.tools.placePot)
+                    .disabled(run.settings.tools.pot == .off)
+                    .accessibilityIdentifier("placePot")
+                NavigationLink("学习小道具分类和尘歌壶图标") { ControlLearningView(initial: .gadgets) }
+            } footer: {
+                Text("启用后会在空闲大世界打开一次背包。有些页面仅显示图标，可以学习当前画幅上的位置。只有同时读到「尘歌壶」详情和「放置」才会继续，通用确认框请手动处理。")
+            }
+            Section("验证范围") {
+                Text("实验功能，使用模拟页面验证。请先在「只观察」核对，确认周围安全后再启用。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("快速进出尘歌壶")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -272,7 +379,9 @@ private struct ProvisionView: View {
 
 private struct ControlLearningView: View {
     @EnvironmentObject var run: RunController
-    @State private var role = ControlRole.mail
+    @State private var role: ControlRole
+    init(initial: ControlRole = .mail) { _role = State(initialValue: initial) }
+    @State private var page = ""
     @State private var photo: PhotosPickerItem?
     @State private var screenshot: CGImage?
     @State private var point: CGPoint?
@@ -285,6 +394,12 @@ private struct ControlLearningView: View {
                 }.onChange(of: role) { _, _ in
                     point = nil
                     message = nil
+                }
+                if role == .claimGift {
+                    Picker("奖励页完整标题",selection:$page) {
+                        Text("请选择").tag("")
+                        ForEach(run.settings.tools.giftPages,id:\.self) { name in Text(name).tag(name) }
+                    }.onChange(of: page) { _, _ in point = nil; message = nil }
                 }
                 PhotosPicker("选择一张完整横屏截图", selection: $photo, matching: .images)
                     .task(id: photo) {
@@ -322,7 +437,11 @@ private struct ControlLearningView: View {
                     if let point {
                         Button("保存这个图标") {
                             do {
-                                let name = role == .foodIcon ? run.settings.tools.foodName : ""
+                                let name = role == .foodIcon ? run.settings.tools.foodName : (role == .claimGift ? page : "")
+                                if role == .claimGift && !run.settings.tools.giftPages.contains(page) {
+                                    message = "请先选择免费奖励页的完整标题。"
+                                    return
+                                }
                                 if role == .foodIcon && name.count < 2 {
                                     message = "请先设置食物全名。"
                                     return
@@ -341,7 +460,8 @@ private struct ControlLearningView: View {
             if !run.settings.tools.learned.isEmpty {
                 Section("已保存") {
                     ForEach(Array(run.settings.tools.learned.enumerated()), id: \.offset) { index, item in
-                        LabeledContent(item.role.title, value: String(format: "%.3f", item.aspect))
+                        LabeledContent(item.boundPage.map { "礼物 · " + $0 } ?? item.role.title,
+                                       value: String(format: "%.3f", item.aspect))
                     }.onDelete { run.settings.tools.learned.remove(atOffsets: $0) }
                 }
             }

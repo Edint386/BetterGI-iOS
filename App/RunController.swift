@@ -162,7 +162,7 @@ final class RunController: ObservableObject {
 
     private func warmUp(_ id: UUID) {
         let current = settings.active(armed: armed, screen: screenSize)
-        let needsText = current.needsWorld || current.basics.pageActions || current.scansDailyPanels
+        let needsText = current.needsWorld || current.basics.pageActions || current.scansDailyPanels || current.tools.autoHook
             || (current.dialogueEnabled && (!duoPreset || current.choiceEnabled || current.tools.hangout))
         if needsText && !warmed {
             state = SessionUpdate(status: "正在加载本机文字识别，请先留在助手页面")

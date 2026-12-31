@@ -32,6 +32,7 @@ final class Probe: ObservableObject {
     private let batch = ProcessInfo.processInfo.environment["TOUCH_BATCH_QA"] == "1"
     private let guild = ProcessInfo.processInfo.environment["TOUCH_GUILD_QA"] == "1"
     private let daily = ProcessInfo.processInfo.environment["TOUCH_DAILY_QA"] == "1"
+    private let journey = ProcessInfo.processInfo.environment["TOUCH_JOURNEY_QA"] == "1"
     private let movement = ProcessInfo.processInfo.environment["TOUCH_MOVEMENT_QA"] == "1"
     private let cooking = ProcessInfo.processInfo.environment["TOUCH_COOK_QA"] == "1"
     private let resume = ProcessInfo.processInfo.environment["TOUCH_RESUME_QA"] == "1"
@@ -73,6 +74,15 @@ final class Probe: ObservableObject {
                 settings.basics.chests=movement
                 settings.tools.walkToChest=movement
                 settings.tools.cook=cooking
+            } else if journey {
+                settings = try DailyScreens.fishingSettings()
+                try DailyScreens.installGift(in: &settings)
+                settings.tools.pot = .enter
+                settings.tools.placePot = true
+                settings.tools.dailyReward = true
+                settings.basics.expeditions = true
+                settings.basics.redispatch = true
+                settings.basics.dismissRewards = true
             } else if daily {
                 settings = DailyScreens.settings()
             } else if field || guild {
@@ -172,7 +182,7 @@ final class Probe: ObservableObject {
         }
         line += "\n"
         try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
-        if !field && !guild && !choice && !inner && !basics && !daily && !movement && !cooking && !batch && update.sent == 2 { session.cancel() }
+        if !field && !guild && !choice && !inner && !basics && !daily && !movement && !cooking && !batch && !journey && update.sent == 2 { session.cancel() }
         if !update.running, token != .invalid {
             UIApplication.shared.endBackgroundTask(token)
             token = .invalid

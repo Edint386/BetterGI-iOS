@@ -58,7 +58,7 @@ struct PreferencesView: View {
                     }.accessibilityIdentifier("pickupSettings")
                     NavigationLink { StorySettingsView() } label: {
                         LabeledContent("对白选择规则", value: run.settings.choiceEnabled ? run.settings.basics.choiceOrder.name : "手动")
-                    }
+                    }.accessibilityIdentifier("storySettings")
                     Toggle("使用 Duo 内外屏剧情预设", isOn: $run.settings.innerScreenPreset)
                     Toggle("黑幕点击后继续", isOn: $run.settings.basics.intertitles)
                     Toggle("选择普通对白", isOn: $run.settings.choiceEnabled)

@@ -353,6 +353,108 @@ final class TouchUITests: XCTestCase {
     }
 
     @MainActor
+    func testStoryTimingAndOptIn() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages","(zh-Hans)","-AppleLocale","zh_CN","-deviceGuideSeen","YES"]
+        app.launch()
+        let settings = app.buttons["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout:30))
+        settings.tap()
+        let link = app.buttons["storySettings"]
+        XCTAssertTrue(link.waitForExistence(timeout:12))
+        if !link.isHittable { app.swipeUp() }
+        link.tap()
+        let advance = app.switches["advanceDialogue"].firstMatch
+        let choose = app.switches["chooseDialogue"].firstMatch
+        let gold = app.switches["goldenChoice"].firstMatch
+        setSwitch(advance,false)
+        setSwitch(choose,true)
+        setSwitch(gold,true)
+        let timing = app.descendants(matching:.any)["choiceDelay"].firstMatch
+        if !timing.isHittable { app.swipeUp() }
+        XCTAssertTrue(timing.waitForExistence(timeout:10))
+        timing.tap()
+        app.buttons["500 毫秒"].firstMatch.tap()
+        XCTAssertTrue(timing.waitForExistence(timeout:10))
+        XCTAssertTrue(timing.label.contains("500") || (timing.value as? String)?.contains("500") == true)
+        evidence("070-阅读等待")
+        timing.tap()
+        app.buttons["立即"].firstMatch.tap()
+        if !advance.isHittable { app.swipeDown() }
+        setSwitch(advance,true)
+        setSwitch(gold,false)
+        setSwitch(choose,false)
+    }
+
+    @MainActor
+    func testPotDirectionAndFishingCalibration() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages","(zh-Hans)","-AppleLocale","zh_CN","-deviceGuideSeen","YES"]
+        app.launch()
+        let daily = app.buttons["dailyHome"]
+        XCTAssertTrue(daily.waitForExistence(timeout:30))
+        if !daily.isHittable { app.swipeUp() }
+        daily.tap()
+        let pot = app.buttons["potSettings"]
+        XCTAssertTrue(app.switches["extraRewards"].firstMatch.waitForExistence(timeout:12))
+        if !pot.exists || !pot.isHittable { app.swipeUp() }
+        XCTAssertTrue(pot.waitForExistence(timeout:12))
+        pot.tap()
+        let place = app.switches["placePot"].firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout:10))
+        XCTAssertFalse(place.isEnabled)
+        app.buttons["进入"].firstMatch.tap()
+        setSwitch(place,true)
+        evidence("070-尘歌壶")
+        setSwitch(place,false)
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertFalse(place.isEnabled)
+        // On Duo the system back control is sometimes reported as an "Other"
+        // element by XCTest. Exercise the standard interactive back gesture.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.006, dy: 0.56)).press(
+            forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.56)))
+        let fish = app.buttons["fishingSettings"]
+        if !fish.exists || !fish.isHittable { app.swipeUp() }
+        XCTAssertTrue(fish.waitForExistence(timeout:12))
+        fish.tap()
+        let hook = app.switches["autoHook"].firstMatch
+        XCTAssertTrue(hook.waitForExistence(timeout:10))
+        XCTAssertFalse(hook.isEnabled)
+        let hint = NSPredicate(format:"label CONTAINS %@ OR value CONTAINS %@", "需要学习两个图标","需要学习两个图标")
+        XCTAssertTrue(app.descendants(matching:.any).matching(hint).firstMatch.waitForExistence(timeout:8))
+        evidence("070-上钩需要标记")
+    }
+
+    @MainActor
+    func testGiftIconNeedsLearning() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages","(zh-Hans)","-AppleLocale","zh_CN","-deviceGuideSeen","YES"]
+        app.launch()
+        let daily = app.buttons["dailyHome"]
+        XCTAssertTrue(daily.waitForExistence(timeout:30))
+        if !daily.isHittable { app.swipeUp() }
+        daily.tap()
+        let reward = app.switches["extraRewards"].firstMatch
+        setSwitch(reward,true)
+        let link = app.buttons["giftSettings"]
+        XCTAssertTrue(link.waitForExistence(timeout:10))
+        link.tap()
+        let feature = app.switches["giftIcons"].firstMatch
+        XCTAssertTrue(feature.waitForExistence(timeout:10))
+        XCTAssertFalse(feature.isEnabled)
+        let learn = app.buttons["学习领取图标"]
+        XCTAssertTrue(learn.waitForExistence(timeout:8))
+        learn.tap()
+        let picker = app.descendants(matching:.any).matching(
+            NSPredicate(format:"label CONTAINS %@", "奖励页完整标题")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout:10))
+        evidence("070-礼物学习")
+    }
+
+    @MainActor
     func testPickupAllAndHeight() {
         continueAfterFailure = false
         let app = XCUIApplication()

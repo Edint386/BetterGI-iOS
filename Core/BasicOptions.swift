@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ChoiceOrder: String, CaseIterable, Codable, Sendable {
-    case last, first, single, keywords
+    case last, first, single, keywords, random
 
     public var name: String {
         switch self {
@@ -9,8 +9,21 @@ public enum ChoiceOrder: String, CaseIterable, Codable, Sendable {
         case .first: "最上方"
         case .single: "只选唯一选项"
         case .keywords: "只选优先词"
+        case .random: "随机选择"
         }
     }
+}
+
+/// Delays start when a target is first observed. A timer never authorizes a tap.
+public struct TouchTiming: Codable, Sendable {
+    public var dialogueMS = 0
+    public var choiceMS = 0
+    public var hangoutMS = 0
+    public var waypointMS = 200
+    public var panelMS = 50
+
+    public init() {}
+    static func seconds(_ value: Int) -> Double { Double(min(5000, max(0, value))) / 1000 }
 }
 
 public struct BasicOptions: Codable, Sendable {
@@ -34,6 +47,22 @@ public struct BasicOptions: Codable, Sendable {
     public var redispatch = false
     public var dismissRewards = false
     public var choiceOrder: ChoiceOrder = .last
+    // Keep old preferences decodable without opting anyone into new choices.
+    private var advanceEnabled: Bool?
+    private var preferGold: Bool?
+    private var delays: TouchTiming?
+    public var advanceDialogue: Bool {
+        get { advanceEnabled ?? true }
+        set { advanceEnabled = newValue }
+    }
+    public var preferHighlighted: Bool {
+        get { preferGold ?? false }
+        set { preferGold = newValue }
+    }
+    public var timing: TouchTiming {
+        get { delays ?? TouchTiming() }
+        set { delays = newValue }
+    }
     public var preferredWords = [String]()
     public var pauseWords = [String]()
     public var excludedItems = [String]()
@@ -65,6 +94,8 @@ public extension Settings {
     func active(armed: Bool, screen: CGSize) -> Settings {
         guard armed else { return self }
         var active = self
+        if tools.autoHook && !fishingReady(on: screen) { active.tools.autoHook = false }
+        if tools.claimGifts && !giftReady(on: screen) { active.tools.claimGifts = false }
         if !usesPreset(.world, for: screen) {
             active.tools.lootMode = .allow
             active.tools.fuzzyLoot = false
@@ -74,6 +105,7 @@ public extension Settings {
             active.tools.openMail = false
             active.tools.openPass = false
             active.tools.openBag = false
+            active.tools.pot = .off
         }
         if !hasMarker(.world, for: screen) {
             active.pickupEnabled = false
@@ -107,7 +139,7 @@ extension Detector {
         clean(text).trimmingCharacters(in: CharacterSet(charactersIn: "()。"))
     }
 
-    static func choose(_ obs: Observation, settings: Settings, layout: Layout) -> Analysis {
+    static func choose(_ obs: Observation, settings: Settings, layout: Layout, draw: UInt64 = 0) -> Analysis {
         func hold(_ why: String) -> Analysis { Analysis(observation: obs, action: nil, reason: why) }
         let policy = settings.basics
         guard settings.choiceEnabled || settings.tools.hangout else { return hold("有剧情选项，等待手动选择") }
@@ -155,8 +187,23 @@ extension Detector {
             reason = "普通对白 · 命中优先词"
         } else {
             guard policy.choiceOrder != .keywords else { return hold("未匹配优先词，等待手动选择") }
-            picked = policy.choiceOrder == .last ? rows.last : rows.first
-            reason = "普通对白 · " + policy.choiceOrder.name
+            let highlighted = rows.filter { obs.highlightedOptions.contains($0) }
+            if policy.preferHighlighted && !highlighted.isEmpty {
+                guard highlighted.count == 1 else { return hold("有多个金色选项，等待手动选择") }
+                picked = highlighted[0]
+                reason = "普通对白 · 唯一金色选项"
+            } else {
+                if policy.choiceOrder == .random {
+                    // One draw per menu, never a fresh draw per screenshot.
+                    var h = Hasher()
+                    h.combine(draw)
+                    for row in rows { h.combine(optionKey(row.text)) }
+                    picked = rows[Int(UInt(bitPattern: h.finalize()) % UInt(rows.count))]
+                } else {
+                    picked = policy.choiceOrder == .last ? rows.last : rows.first
+                }
+                reason = "普通对白 · " + policy.choiceOrder.name
+            }
         }
         guard let option = picked else { return hold("等待普通选项") }
         return Analysis(observation: obs,

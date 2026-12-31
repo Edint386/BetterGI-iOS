@@ -27,6 +27,8 @@ enum DailyPanels {
         let f = settings.tools
         let book = f.closePages && context.recentDialogue
         let inbox = settings.opensMail && context.preceding == .openMenu
+        let pot = settings.placesPot && !context.potUsed &&
+            context.preceding.map(SereniteaPot.bagActions.contains) == true
         let meal = f.foodEnabled && context.foodReady
         let gauge = f.cook ? try ScreenColor(image, width: gray.width).cookingBand() : nil
         if let gauge, let saved = context.cookLock, saved.matches(gray) {
@@ -35,11 +37,12 @@ enum DailyPanels {
             obs.cookLock = saved
             return .task(obs, .cook, saved.control, "火候与停止按钮持续匹配")
         }
-        guard book || inbox || meal || f.materialEnabled || f.claimAll || settings.plansExpeditions || gauge != nil
+        guard book || inbox || pot || meal || f.materialEnabled || f.claimAll || settings.plansExpeditions || gauge != nil
         else { return nil }
         guard gray.hasEdges(in: header) || gray.hasEdges(in: foot) else { return nil }
         let sharp = try detail()
-        let menuWords = interactionWords + f.turnInItems + f.members + [f.foodName].filter { !$0.isEmpty }
+        var menuWords = interactionWords + f.turnInItems + f.members + [f.foodName].filter { !$0.isEmpty }
+        if pot { menuWords += SereniteaPot.vocabulary }
         var words = try Detector.read(sharp, in: CGRect(x: 0, y: 0, width: 1, height: 1), vocabulary: menuWords)
         // The two-character claim and delivery buttons are easily lost when the entire
         // panel is reduced. Only promote an identical high-confidence reading at the same spot.
@@ -67,14 +70,17 @@ enum DailyPanels {
             }
         }
         var icons: [ControlRole: Label] = [:]
-        for mark in f.learned {
+        for mark in f.learned where ![.claimGift,.liftRod,.fishingHUD].contains(mark.role) {
             let name = mark.role == .foodIcon ? f.foodName : ""
             if let button = mark.match(gray, item: name) { icons[mark.role] = button }
         }
         if book && icons[.book] == nil { icons[.book] = gray.closeCross() }
         if inbox && icons[.mail] == nil { icons[.mail] = gray.mailEnvelope() }
+        let gifts = GiftLocation.find(in: gray, words: words, settings: settings,
+                                      context: context, layout: layout)
         guard
-            let result = decide(words, settings: settings, context: context, icons: icons, gauge: gauge, layout: layout)
+            let result = decide(words, settings: settings, context: context, icons: icons,
+                                gauge: gauge, gifts: gifts, layout: layout)
         else {
             return nil
         }
@@ -89,10 +95,13 @@ enum DailyPanels {
 
     static func decide(
         _ raw: [Label], settings: Settings, context: ScanContext = ScanContext(),
-        icons: [ControlRole: Label] = [:], gauge: CookSample? = nil,
+        icons: [ControlRole: Label] = [:], gauge: CookSample? = nil, gifts: [Label] = [],
         layout: Layout = .standard
     ) -> Analysis? {
         let f = settings.tools
+        if let pot = SereniteaPot.inventory(raw, icons: icons, settings: settings, context: context, layout: layout) {
+            return pot
+        }
         let readable = raw.filter { $0.confidence >= layout.minConfidence && !$0.text.isEmpty }
         func matches(_ names: [String], _ region: CGRect) -> [Label] {
             readable.filter {
@@ -271,6 +280,13 @@ enum DailyPanels {
                     return stop("同一行有多个领取选项")
                 }
                 return action(.rewardButton, title, button, "核实奖励页面和领取按钮", id: Detector.clean(title.text) + button.text)
+            }
+            if f.claimGifts, let gift = gifts.first, gift.confidence >= GiftLocation.minimumScore,
+               f.giftPages.contains(title.text), ControlRole.claimGift.region.contains(gift.rect.middle),
+               !raw.contains(where: { ["领取","领取奖励","一键领取","全部领取"].contains($0.text) }),
+               !dangerous(["获得条件", "购买", "花费", "选择", "锁定", "解锁", "未达成", "充值", "通行证"]),
+               !gifts.dropFirst().contains(where: { abs($0.rect.midY - gift.rect.midY) < 0.035 }) {
+                return action(.claimGift, title, gift, "已核对奖励页标题与本页学习的礼物图标", id: title.text)
             }
             return stop("奖励页没有可识别的领取按钮")
         }

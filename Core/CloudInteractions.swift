@@ -50,7 +50,11 @@ struct CloudInteractions: Decodable {
         return Self.decideGuild(obs, settings: settings, layout: layout)
     }
 
-    private static func hasGoldText(_ image: CGImage, rect: CGRect) -> Bool {
+    static func highlighted(_ image: CGImage, rect: CGRect) -> Bool {
+        hasGoldText(image, rect: rect, requireContrast: true)
+    }
+
+    private static func hasGoldText(_ image: CGImage, rect: CGRect, requireContrast: Bool = false) -> Bool {
         let area = rect.scaled(to: CGSize(width: image.width, height: image.height)).integral
         guard let sample = image.cropping(to: area),
               let context = CGContext(data: nil, width: 44, height: 12, bitsPerComponent: 8, bytesPerRow: 44 * 4,
@@ -59,16 +63,22 @@ struct CloudInteractions: Decodable {
               let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
         context.draw(sample, in: CGRect(x: 0, y: 0, width: 44, height: 12))
         var strokes = 0
+        var background = 0
+        var white = 0
         for i in stride(from: 0, to: 44 * 12 * 4, by: 4) {
             let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
             if r > 155 && g > 126 && r > b + 60 && g > b + 32 { strokes += 1 }
+            if max(r, g, b) < 140 { background += 1 }
+            if min(r, g, b) > 175 { white += 1 }
         }
+        if requireContrast && (background < 65 || white > strokes / 2) { return false }
         return strokes >= 40
     }
 
-    static func decideGuild(_ obs: Observation, settings: Settings, layout: Layout) -> Analysis {
+    static func decideGuild(_ obs: Observation, settings: Settings, layout: Layout,
+                            dailyFinished: Bool = false) -> Analysis {
         func hold(_ why: String) -> Analysis { Analysis(observation: obs, action: nil, reason: why) }
-        if settings.tools.dailyReward, let entry = obs.commissionEntry {
+        if settings.tools.dailyReward, !dailyFinished, let entry = obs.commissionEntry {
             guard obs.guildMenu, obs.hasDialogueAnchor, !obs.hasWorldAnchor, !obs.hasIntertitle,
                   obs.page == nil, obs.options.isEmpty, obs.controls.isEmpty,
                   entry.text == "领取「每日委托」奖励", entry.confidence >= 0.76,

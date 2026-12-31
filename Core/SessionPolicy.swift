@@ -41,6 +41,10 @@ public struct SessionPolicy: Sendable {
     private var lastChoice: TimeInterval = -.infinity
     private var lastGuildEntry: TimeInterval = -.infinity
     private var firstObservation: TimeInterval = 0
+    private var previousMenu = [String]()
+    private var draw = UInt64.random(in: UInt64.min...UInt64.max)
+    private var selectedAt: TimeInterval?
+    private var dailyClosedAt: TimeInterval?
     private var lastKind: ActionKind?
     private var claim: (kind: ActionKind, time: TimeInterval)?
     private var tasks = TaskState()
@@ -61,9 +65,13 @@ public struct SessionPolicy: Sendable {
     /// 只有系统已确认派发的领取操作才能开启下一步。仅预览、被拒绝和不确定的触摸不算。
     public mutating func delivered(_ action: Suggestion, at time: TimeInterval) {
         guard armed else { return }
+        if action.kind == .selectWaypoint { selectedAt = time }
+        if action.kind == .dismissReward, claim?.kind == .daily, awaitingReward(at: time) {
+            dailyClosedAt = time
+        }
         tasks.delivered(action, at: time)
         switch action.kind {
-        case .mail, .battlePass, .expedition, .daily, .rewardButton: claim = (action.kind, time)
+        case .mail, .battlePass, .expedition, .daily, .rewardButton, .claimGift: claim = (action.kind, time)
         case .advance where claim?.kind == .daily && awaitingReward(at: time): break
         default: claim = nil
         }
@@ -81,6 +89,8 @@ public struct SessionPolicy: Sendable {
     public mutating func invalidateFrames() {
         tasks.interrupt()
         claim = nil
+        selectedAt = nil
+        dailyClosedAt = nil
         lastStamp = nil
         consecutive = 0
         emptyFrames = 0
@@ -94,7 +104,9 @@ public struct SessionPolicy: Sendable {
 
     public mutating func consider(_ analysis: Analysis, stamp: FrameStamp, now: TimeInterval,
                                   speech: SpeechState = .unavailable) -> Result {
-        let validTime = stamp.capturedAt <= now && now - stamp.capturedAt <= layout.maxAge
+        let limitAge = analysis.action?.kind == .liftRod || analysis.observation.fishingIdle
+            ? min(layout.maxAge, ActionKind.liftRod.maximumFrameAge) : layout.maxAge
+        let validTime = stamp.capturedAt <= now && now - stamp.capturedAt <= limitAge
         guard stamp.target == settings.region.rawValue, validTime else {
             if stamp.target != settings.region.rawValue { invalidateFrames() }
             else { consecutive = 0; tasks.breakSequence() }
@@ -125,16 +137,34 @@ public struct SessionPolicy: Sendable {
             (observed.hasDialogueAnchor && claim?.kind != .daily) || observed.hasIntertitle {
             claim = nil
         }
-        guard let action = analysis.action else {
+        let dailyFinished = dailyClosedAt.map { (0..<60).contains(now - $0) } ?? false
+        var proposed = analysis.action
+        // A stale yellow daily line can still be displayed when the guild menu
+        // reopens. Only a delivered dismissal for this claim permits moving on.
+        if dailyFinished && observed.guildMenu && proposed?.kind == .daily {
+            proposed = CloudInteractions.decideGuild(observed, settings: settings, layout: layout,
+                                                      dailyFinished: true).action
+            if proposed == nil { consecutive = 0; return .waiting("已处理每日委托，等待可用的派遣入口") }
+        }
+        if proposed?.kind == .choose && settings.basics.choiceOrder == .random {
+            proposed = Detector.choose(observed, settings: settings, layout: layout, draw: draw).action
+        }
+        guard let action = proposed else {
             consecutive = 0
             emptyFrames += 1
             if emptyFrames >= 2 {
+                if !previousMenu.isEmpty { draw = UInt64.random(in: UInt64.min...UInt64.max) }
+                previousMenu = []
                 previous = nil
                 attempts = 0
             }
             return .waiting(analysis.reason)
         }
         emptyFrames = 0
+        if action.kind == .advance && !settings.basics.advanceDialogue {
+            consecutive = 0
+            return .waiting("普通对白由你推进")
+        }
         if settings.tools.waitForSpeech && [.choose,.advance,.hangoutSkip].contains(action.kind) && speech != .quiet {
             consecutive = 0
             return .waiting(speech == .speaking ? "等待对话语音结束" : "等待游戏声音，若共享已停止请重新开始本轮")
@@ -151,8 +181,11 @@ public struct SessionPolicy: Sendable {
             consecutive = 0
             return .waiting("未确认本轮领取，不关闭弹窗")
         }
+        let menu = action.kind == .choose ? observed.options.sorted { $0.rect.midY < $1.rect.midY }
+            .map { Detector.optionKey($0.text) } : []
         let same = previous.map {
             $0.kind == action.kind && $0.identity == action.identity &&
+            previousMenu == menu &&
             abs($0.point.x - action.point.x) <= 0.025 && abs($0.point.y - action.point.y) <= 0.018
         } ?? false
         if !same {
@@ -160,7 +193,8 @@ public struct SessionPolicy: Sendable {
             attempts = 0
         }
         previous = action
-        if consecutive == 0 { firstObservation = now }
+        previousMenu = menu
+        if consecutive == 0 { firstObservation = stamp.capturedAt }
         consecutive += 1
         // 已确认的普通剧情只点固定安全位置，首帧即可推进。字幕指纹仅用于限制同一句的连续点击。
         let direct = action.kind == .advance && analysis.observation.hasDialogueAnchor &&
@@ -190,18 +224,24 @@ public struct SessionPolicy: Sendable {
         guard direct || black || cooking || verifiedRow || verifiedPanel || verifiedStack || consecutive >= layout.stableFrames else {
             return .waiting("正在复核\(action.kind.title)目标")
         }
+        let timing = settings.basics.timing
+        let stableFor = stamp.capturedAt - firstObservation
         let cooldown: Double
         switch action.kind {
         case .pickupAll: cooldown = 0.20
         case .pickup:
             cooldown = settings.tools.lootMode.usesFastRows && verifiedRow ? 0.16 :
                 (verifiedRow && attempts == 0 ? 0.20 : layout.pickupCooldown)
-        case .advance: cooldown = layout.advanceCooldown
+        case .advance:
+            guard stableFor >= TouchTiming.seconds(timing.dialogueMS) else { return .waiting("等待对白阅读时间") }
+            cooldown = layout.advanceCooldown
         case .intertitle:
             // 进入黑幕后可直接响应；同类黑幕之间仍须间隔 1.2 秒。
             guard now - lastIntertitle > layout.intertitleCooldown else { return .waiting("等待黑幕切换") }
             cooldown = layout.advanceCooldown
         case .choose:
+            let delay = obs.hangoutChoices ? timing.hangoutMS : timing.choiceMS
+            guard stableFor >= TouchTiming.seconds(delay) else { return .waiting("等待选项阅读时间") }
             // 选项之间保留 1.5 秒冷却。由普通对白切换到选项时，只等正常的推进间隔。
             guard now - lastChoice >= layout.optionCooldown else { return .waiting("等待选项切换") }
             cooldown = layout.advanceCooldown
@@ -210,13 +250,18 @@ public struct SessionPolicy: Sendable {
             guard now - lastGuildEntry >= 4 else { return .waiting("等待探索派遣页面") }
             cooldown = layout.advanceCooldown
         case .selectWaypoint:
-            // 上游默认候选稳定 200 ms，再次读到详情页时至少等待 50 ms。始终重新检查当前帧。
-            guard now - firstObservation >= 0.20 else { return .waiting("等待地图选项稳定") }
+            guard stableFor >= TouchTiming.seconds(timing.waypointMS) else { return .waiting("等待地图选项稳定") }
             cooldown = 0.20
-        case .teleport: cooldown = lastKind == .selectWaypoint ? 0.05 : 0.8
+        case .teleport:
+            if lastKind == .selectWaypoint {
+                guard stamp.capturedAt - (selectedAt ?? lastAction) >= TouchTiming.seconds(timing.panelMS)
+                else { return .waiting("等待新传送详情页") }
+                cooldown = 0
+            } else { cooldown = 0.8 }
         case .mail, .battlePass, .expedition, .redispatch, .dismissReward: cooldown = 0.8
         case .cook: cooldown = 0.1
         case .walkChest: cooldown = 1.2
+        case .liftRod: cooldown = 0.2
         default: cooldown = 0.45
         }
         guard now - lastAction >= cooldown else { return .waiting("等待界面更新") }
@@ -236,23 +281,31 @@ public struct SessionPolicy: Sendable {
             confirmed = obs.hasWorldAnchor && !obs.hasDialogueAnchor && obs.page == nil && !obs.hasIntertitle &&
                 Detector.worldAction(obs,settings:settings,layout:layout).action == action
         case .openExpedition, .daily:
-            confirmed = cloud && CloudInteractions.decideGuild(obs, settings: settings, layout: layout).action == action
+            confirmed = cloud && CloudInteractions.decideGuild(obs, settings: settings, layout: layout,
+                                                               dailyFinished: dailyFinished).action == action
         case .selectWaypoint, .teleport, .mail, .battlePass, .expedition, .redispatch, .dismissReward:
             confirmed = PageActions.decide(analysis.observation, settings: settings, layout: layout).action == action
         case .intertitle:
             confirmed = settings.dialogueEnabled && settings.basics.intertitles && black &&
                 !analysis.observation.hasWorldAnchor && analysis.observation.options.isEmpty
         case .advance:
-            confirmed = settings.dialogueEnabled && analysis.observation.hasDialogueAnchor
+            confirmed = settings.dialogueEnabled && settings.basics.advanceDialogue &&
+                obs.hasDialogueAnchor && obs.options.isEmpty && !obs.hasWorldAnchor && !obs.hasIntertitle
         case .choose:
             confirmed = settings.dialogueEnabled && (settings.choiceEnabled || settings.tools.hangout) &&
                 obs.hasDialogueAnchor && !obs.markedOptions.isEmpty &&
-                Detector.choose(obs,settings:settings,layout:layout).action == action
+                Detector.choose(obs,settings:settings,layout:layout,draw:draw).action == action
         case .hangoutSkip:
             confirmed = obs.taskProof == action && settings.dialogueEnabled && settings.tools.hangout &&
                 settings.tools.skipHangout && obs.hasDialogueAnchor && !obs.hasWorldAnchor && obs.options.isEmpty
+        case .openPotBag, .gadgetsTab, .selectPot, .placePot, .potTravel:
+            confirmed = cloud && settings.usesPreset(.world, for: stamp.space.pixels) &&
+                tasks.verified(action, obs: obs, settings: settings, now: now, layout: layout)
+        case .liftRod:
+            confirmed = settings.fishingReady(on: stamp.space.pixels) &&
+                Fishing.verified(action, obs, settings: settings, layout: layout)
         default:
-            confirmed = tasks.verified(action,obs:obs,settings:settings,now:now)
+            confirmed = tasks.verified(action,obs:obs,settings:settings,now:now,layout:layout)
         }
         guard confirmed else { return .waiting("需先用本机横屏截图标定对应图标") }
         record(action, at: now)
@@ -265,6 +318,7 @@ public struct SessionPolicy: Sendable {
         if action.kind == .intertitle { lastIntertitle = now }
         if action.kind == .choose { lastChoice = now }
         if action.kind == .openExpedition { lastGuildEntry = now }
+        if action.kind == .selectWaypoint { selectedAt = now }
         attempts += 1
         consecutive = 0
     }

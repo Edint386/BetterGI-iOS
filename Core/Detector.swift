@@ -37,6 +37,7 @@ public struct Observation: Sendable {
     public var hasDialogueAnchor = false
     public var hasIntertitle = false
     public var markedOptions: [Label] = []
+    var highlightedOptions: [Label] = []
     public var page: GamePage?
     var mapChoices = [MapChoice]()
     var verifiedMapPanel = false
@@ -45,6 +46,8 @@ public struct Observation: Sendable {
     var guildMenu = false
     var guildEntry: Label?
     var commissionEntry: Label?
+    var potRow: Label?
+    var fishingIdle = false
     var hangoutChoices = false
     var visibleDrops = [Label]()
     var immediateLoot = [Label]()
@@ -68,6 +71,9 @@ public enum ActionKind: String, Codable, Sendable {
     case closePage, selectMaterial, placeMaterial, submitMaterial
     case duration, expeditionSlot, member, sendExpedition
     case foodTab, selectFood, useFood, recovery, cook, hangoutSkip
+    case openPotBag, gadgetsTab, selectPot, placePot, potTravel
+    case liftRod
+    case claimGift
 
     var isPageAction: Bool {
         switch self {
@@ -115,6 +121,13 @@ public enum ActionKind: String, Codable, Sendable {
         case .recovery: "使用便携营养袋"
         case .cook: "结束手动烹饪"
         case .hangoutSkip: "跳过邀约片段"
+        case .openPotBag: "打开尘歌壶所在背包"
+        case .gadgetsTab: "进入小道具分类"
+        case .selectPot: "选择尘歌壶"
+        case .placePot: "放置尘歌壶"
+        case .potTravel: "进出尘歌壶"
+        case .liftRod: "上钩提竿"
+        case .claimGift: "领取礼物"
         }
     }
 }
@@ -273,7 +286,7 @@ public enum Detector {
                                      afterClaim: Bool = false, context: ScanContext = ScanContext()) throws -> (analysis: Analysis, pixels: CGSize) {
         let compact = (settings.dialogueEnabled && settings.usesPreset(.dialogue, for: capture.pixels)) ||
             (settings.needsWorld && settings.usesPreset(.world, for: capture.pixels)) ||
-            ((settings.basics.pageActions || settings.scansDailyPanels) && settings.cloudWorldAvailable(on: capture.pixels))
+            ((settings.basics.pageActions || settings.scansDailyPanels || settings.tools.autoHook) && settings.cloudWorldAvailable(on: capture.pixels))
         let image = try thumbnail(capture.source, maxPixels: compact ? 569 : settings.livePixelLimit)
         let size = CGSize(width: image.width, height: image.height)
         var detail: CGImage?
@@ -324,7 +337,7 @@ public enum Detector {
         let cloud = settings.usesPreset(.world, for: size)
         // The HUD is also a cheap negative signal for page-only sessions. Never use
         // this classification to authorize an interaction or replace a manual marker.
-        if pages && cloud && !settings.needsWorld && CloudWorld.standard.isWorld(gray) {
+        if (pages || settings.tools.autoHook) && cloud && !settings.needsWorld && CloudWorld.standard.isWorld(gray) {
             observation.hasWorldAnchor = true
             return Analysis(observation: observation, action: nil, reason: "大世界 · 等待已开启功能对应的页面")
         }
@@ -334,10 +347,17 @@ public enum Detector {
             } else if let anchor = settings.manualAnchor(.world, for: size), gray.supports(anchor) {
                 observation.hasWorldAnchor = try gray.match(anchor, layout: layout)
             }
-            if observation.hasWorldAnchor && settings.useCloudWorld && settings.cloudWorldAvailable(on: size) {
+            // A manual anchor is the user's required HUD check. The cloud row
+            // templates are useful only when the rest of that layout also matches.
+            // Neither a hand-marked screen nor an override gets first-frame taps.
+            if observation.hasWorldAnchor && (cloud || (settings.useCloudWorld && cloudUI &&
+                CloudWorld.standard.isWorld(gray))) {
                 let items = try CloudWorld.standard.scan(gray, image: image, settings: settings, layout: layout,
                     observation: &observation, detail: detailImage)
                 observation.items = items
+                if !context.potUsed, let travel = SereniteaPot.travel(observation, settings: settings, layout: layout) {
+                    return travel
+                }
                 if cloud, settings.canPickAll, !context.triedPickupAll {
                     observation.pickupStack = PickupStack.detect(observation, gray: gray)
                 }
@@ -376,8 +396,15 @@ public enum Detector {
                         return try gray.match(marker, layout: layout, near: label.rect.midY)
                     }
                 }
+                if settings.basics.preferHighlighted {
+                    observation.highlightedOptions = observation.markedOptions.filter {
+                        CloudInteractions.highlighted(detail, rect: $0.rect)
+                    }
+                }
             }
         }
+        if settings.tools.autoHook && !isDialogue(observation, layout) && !observation.hasWorldAnchor,
+           let fishing = try Fishing.scan(gray, settings:settings, layout:layout, detail:detailImage) { return fishing }
         if !isDialogue(observation, layout) && !observation.hasWorldAnchor && pages {
             if cloudUI && CloudMap.standard.isMap(gray) {
                 if settings.basics.teleport {
@@ -406,6 +433,9 @@ public enum Detector {
             let detail = try detailImage()
             let area = layout.rect(layout.pickup)
             observation.items = try read(detail, in: area, vocabulary: vocabulary)
+            if observation.hasWorldAnchor {
+                observation.items = try WorldText.refine(observation.items, in: detail, settings: settings, layout: layout)
+            }
             if settings.basics.worldActions,
                observation.items.contains(where: { $0.confidence < layout.minConfidence }) {
                 // 反相灰度更利于细笔画。只重读原位置的低置信候选，结果仍须完整命中名称。
@@ -432,6 +462,7 @@ public enum Detector {
         if settings.dialogueEnabled && isDialogue(obs, layout) {
             guard !obs.hasWorldAnchor else { return result(nil, "画面标记冲突") }
             if !obs.options.isEmpty { return choose(obs, settings: settings, layout: layout) }
+            guard settings.basics.advanceDialogue else { return result(nil, "普通对白由你推进") }
             guard let caption = obs.dialogue.first(where: {
                 $0.confidence >= layout.minConfidence && $0.text.count >= 2 && layout.rect(layout.dialogueText).contains($0.rect.middle)
             }) else { return result(nil, "等待剧情字幕") }

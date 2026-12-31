@@ -44,7 +44,7 @@ struct DailyUI: Decodable {
         _ obs: Observation, gray: GrayScreen, settings: Settings, context: ScanContext,
         detail: () throws -> CGImage
     ) throws -> Analysis? {
-        guard obs.hasWorldAnchor, obs.items.isEmpty, !obs.hasIntertitle else { return nil }
+        guard obs.hasWorldAnchor, obs.items.isEmpty, !obs.hasIntertitle, !obs.interactionIconVisible else { return nil }
         let w = gray.width
         if settings.basics.chests && settings.tools.walkToChest && context.chestMoves < 2,
             let match = try approach(obs, gray: gray, detail: detail)
@@ -65,6 +65,10 @@ struct DailyUI: Decodable {
             let button = icon(pass, x: 0.754, text: "纪行")
         {
             return .task(obs, .openPass, button, "已匹配大世界纪行图标")
+        }
+        if settings.placesPot && !context.potUsed {
+            guard !context.potBagTried, let button = icon(bag, x: 0.905, text: "背包") else { return nil }
+            return .task(obs, .openPotBag, button, "打开背包寻找尘歌壶", identity: "尘歌壶")
         }
         if settings.tools.foodEnabled && settings.tools.openBag && context.foodReady && !context.bagTried,
             let button = icon(bag, x: 0.905, text: "背包")

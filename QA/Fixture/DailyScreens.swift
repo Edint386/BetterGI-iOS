@@ -45,7 +45,26 @@
             return abs(p.x - goal.1) < 0.052 && abs(p.y - goal.2) < 0.022
         }
 
-        static func image(_ scene: Int) -> CGImage {
+        static let potTargets: [(ActionKind, Double, Double)] = [
+            (.openPotBag, 0.905, 0.045), (.gadgetsTab, 0.57, 0.09), (.selectPot, 0.25, 0.42),
+            (.placePot, 0.81, 0.90), (.potTravel, 0.686, 0.50),
+        ]
+
+        static func potSettings() -> Settings {
+            var s = Settings()
+            #if targetEnvironment(simulator)
+                s.region = .fixture
+            #else
+                s.region = .chinaCloud
+            #endif
+            s.pickupEnabled = false
+            s.dialogueEnabled = false
+            s.tools.pot = .enter
+            s.tools.placePot = true
+            return s
+        }
+
+        static func image(_ scene: Int, world: CGImage? = nil) -> CGImage {
             let w = 1440
             let h = 990
             let ctx = CGContext(
@@ -186,12 +205,97 @@
             case 30:
                 line(("两边都放着不管",0.278,0.45))
                 line(("试试别的办法",0.736,0.56))
+            case 31, 35, 36, 37, 38, 39:
+                if let world { ctx.draw(world, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+                ctx.setFillColor(red: 0.28, green: 0.35, blue: 0.44, alpha: 1)
+                ctx.fill(CGRect(x: 797, y: 290, width: 386, height: 412))
+                ctx.setFillColor(gray: 0, alpha: 1)
+                ctx.fill(CGRect(x: 1210, y: 0, width: 230, height: 36))
+                if scene != 31 {
+                    ctx.addPath(CGPath(roundedRect: CGRect(x: 834, y: 467, width: 330, height: 56),
+                                       cornerWidth: 27, cornerHeight: 27, transform: nil))
+                    ctx.fillPath()
+                    if scene != 38 {
+                        ctx.setFillColor(gray: 1, alpha: 1)
+                        ctx.fillEllipse(in: CGRect(x: 852, y: 483, width: 24, height: 24))
+                    }
+                    let text = scene == 37 ? "离开尘歌壶" : (scene == 39 ? "进入尘歌壶活动" : "进入尘歌壶")
+                    line((text, 0.688, 0.5), size: 36)
+                }
+            case 32:
+                title("背包")
+                line(("小道具", 0.57, 0.09))
+            case 33:
+                title("小道具")
+                line(("尘歌壶", 0.25, 0.42))
+            case 34, 40, 41:
+                title("小道具")
+                line((scene == 40 ? "捕风瓶" : "尘歌壶", 0.78, 0.32))
+                control("放置", 0.81, 0.90)
+                if scene == 41 { line(("确认购买",0.45,0.53)) }
+            case 42...48:
+                if scene != 46 {
+                    ctx.setFillColor(gray: 1, alpha: 1)
+                    ctx.fillEllipse(in: CGRect(x: 92, y: 887, width: 46, height: 46))
+                    ctx.setFillColor(gray: 0.08, alpha: 1)
+                    ctx.fill(CGRect(x: 109, y: 890, width: 10, height: 32))
+                }
+                if scene != 42 && scene != 45 {
+                    ctx.setFillColor(red: 0.96, green: 0.80, blue: 0.46, alpha: 1)
+                    ctx.fillEllipse(in: CGRect(x: 1198, y: 130, width: 80, height: 80))
+                    ctx.setFillColor(gray: 0.12, alpha: 1)
+                    ctx.setLineWidth(8)
+                    ctx.setStrokeColor(gray: 0.12, alpha: 1)
+                    ctx.strokeEllipse(in: CGRect(x: 1221, y: 151, width: 32, height: 32))
+                    ctx.fill(CGRect(x: 1245, y: 159, width: 8, height: 36))
+                }
+                switch scene {
+                case 43,45,46: line(("鱼儿上钩了",0.50,0.256))
+                case 44: line(("提高上钩概率",0.50,0.256))
+                case 47: line(("鱼儿上钩了",0.50,0.256)); line(("确认",0.50,0.40))
+                case 48: line(("鱼儿上钩了",0.50,0.256)); line(("鱼儿上钩了",0.50,0.37))
+                default: break
+                }
+            case 49...54:
+                title(scene == 50 ? "活动商店" : "活动奖励")
+                if scene == 51 { line(("需购买",0.47,0.31)) }
+                if scene == 52 { line(("已领取",0.54,0.43)) }
+                if scene == 53 { title("领取条件") }
+                if scene == 54 { line(("确认",0.5,0.85)) }
+                for row in [0.43,0.63] {
+                    let x = 1440.0 * 0.79, y = 990.0 * (1 - row)
+                    ctx.setFillColor(red:1,green:0.84,blue:0.42,alpha:1)
+                    ctx.fill(CGRect(x:x-21,y:y-19,width:42,height:26))
+                    ctx.fill(CGRect(x:x-24,y:y+10,width:48,height:7))
+                    ctx.setFillColor(red:0.84,green:0.09,blue:0.12,alpha:1)
+                    ctx.fill(CGRect(x:x-4,y:y-19,width:8,height:36))
+                }
             default:
                 title("活动商店")
                 control("领取", 0.79, 0.54)
                 control("购买", 0.79, 0.72)
             }
             return ctx.makeImage()!
+        }
+
+        static func fishingSettings() throws -> Settings {
+            var s = potSettings()
+            s.tools.pot = .off
+            s.tools.placePot = false
+            s.tools.autoHook = true
+            let scene = image(43)
+            for (role, point) in [(ControlRole.fishingHUD, CGPoint(x: 0.080, y: 0.080)),
+                                  (.liftRod, CGPoint(x: 0.86, y: 0.83))] {
+                s.tools.save(try ControlMark(role: role, center: point, image: scene))
+            }
+            return s
+        }
+
+        static func installGift(in s: inout Settings) throws {
+            s.tools.claimAll = true
+            s.tools.claimGifts = true
+            s.tools.save(try ControlMark(role: .claimGift, center:CGPoint(x:0.79,y:0.43),
+                                         image:image(49),item:"活动奖励"))
         }
     }
 #endif

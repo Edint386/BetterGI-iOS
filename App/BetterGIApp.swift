@@ -164,6 +164,10 @@ struct HomeView: View {
         let support = keeper.mode == .mixedAudio ? "本轮启用静音混音后台支持。" : ""
         var details = support + world + pickup + extra + map + skipped
         if active.canPickAll { details += "有多件掉落时会点列表上方，可能拾取全部物品。" }
+        if active.dialogueEnabled && active.choiceEnabled && !active.tools.hangout &&
+            active.basics.choiceOrder == .random {
+            details += "没有命中优先规则时，将随机选择普通对白。"
+        }
         if active.tools.turnIn { details += "可能实际交付指定物品。" }
         if active.tools.autoFood { details += "可能消耗\(active.tools.foodName)。" }
         if active.tools.lowHealth { details += "红血时会尝试使用已标记的营养袋，可能消耗食物。" }
@@ -171,6 +175,10 @@ struct HomeView: View {
             details += "可能从大世界自动打开已启用的页面。"
         }
         if active.tools.walkToChest { details += "可能短推摇杆。" }
+        if active.tools.pot != .off {
+            if active.tools.placePot { details += "将尝试从背包放置尘歌壶。" }
+            details += "本轮只会尝试\(active.tools.pot.title)尘歌壶一次。"
+        }
         if active.tools.waitForSpeech { details += "本轮将申请共享系统声音。" }
         return details + "只在全屏横向游戏内操作，直至手动停止。切出暂停，返回自动继续，改动的设置会生效。系统可能提前结束后台任务。存在误触及账号处罚风险。"
     }
@@ -217,7 +225,9 @@ struct HomeView: View {
                                    enabled: $run.settings.pickupEnabled)
                         Divider()
                         FeatureRow(icon: "text.bubble", title: "推进剧情",
-                                   detail: (run.duoPreset ? "Duo 预设 · " : "") + (run.settings.choiceEnabled ? run.settings.basics.choiceOrder.name : "遇到选项时停下"),
+                                   detail: (run.settings.basics.advanceDialogue ? (run.duoPreset ? "Duo 预设 · " : "") : "手动推进 · ") +
+                                       (run.settings.tools.hangout ? "按邀约路线选择" :
+                                        run.settings.choiceEnabled ? run.settings.basics.choiceOrder.name : "遇到选项时停下"),
                                    enabled: $run.settings.dialogueEnabled)
                     }
                     .modifier(CardStyle())

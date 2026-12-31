@@ -22,7 +22,7 @@ python3 Scripts/prepare_pickup_lists.py
 swift build -c release -j 1
 bin="$(swift build -c release --show-bin-path)"
 flags=(-O -I "$bin" -L "$bin" -lTouchCore)
-for suite in FieldBench GuildBench DailyBench PickupStackBench ReactionBench LiveBench; do
+for suite in FieldBench GuildBench DailyBench PickupStackBench ReactionBench LiveBench WorldTextBench; do
     swiftc "${flags[@]}" "Scripts/$suite.swift" -o "$bin/$suite"
 done
 swiftc "${flags[@]}" -parse-as-library QA/Fixture/DailyScreens.swift Scripts/PanelBench.swift -o "$bin/PanelBench"
@@ -34,4 +34,5 @@ swiftc "${flags[@]}" -parse-as-library QA/Fixture/DailyScreens.swift Scripts/Pan
 "$bin/PanelBench" "$menu" "${field[3]}"
 BASELINE=0 "$bin/ReactionBench" "${field[@]}" "$menu" "$other"
 "$bin/LiveBench" "$samples"
+"$bin/WorldTextBench"
 echo "云原神本地回放通过"

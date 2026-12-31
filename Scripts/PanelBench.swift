@@ -163,6 +163,92 @@ enum PanelBench {
         return taps == 1
     }
 
+    static func verifyPot(_ world: CGImage) throws -> Bool {
+        let settings = DailyScreens.potSettings()
+        let size = CGSize(width: 1440, height: 990)
+        let space = try TouchSpace(pixels: size, points: size, revision: 1)
+        var policy = SessionPolicy(settings: settings, armed: true)
+        for (step, goal) in DailyScreens.potTargets.enumerated() {
+            let t = Double(step) * 1.5
+            let context = policy.context(at: t)
+            let result = try Detector.analyze(DailyScreens.image(31 + step, world: world), settings: settings, context: context)
+            if step == 3 || step == 4 {
+                for negative in (step == 3 ? [40, 41] : [37, 38, 39]) {
+                    let check = try Detector.analyze(DailyScreens.image(negative, world: world),
+                                                     settings: settings, context: context)
+                    guard check.action == nil else { print("pot negative", negative, check.reason); return false }
+                }
+            }
+            var count = 0
+            for offset in [0.0,0.3] {
+                let stamp = FrameStamp(target: settings.region.rawValue, space: space, generation: 1, capturedAt: t + offset)
+                if case .tap(let action) = policy.consider(result, stamp: stamp, now: t + offset + 0.01) {
+                    guard action.kind == goal.0, abs(action.point.x - goal.1) < 0.044,
+                          abs(action.point.y - goal.2) < 0.022, offset > 0 else { return false }
+                    count += 1
+                    policy.delivered(action, at: t + offset + 0.03)
+                }
+            }
+            guard count == 1 else { print("pot step", step, result.reason); return false }
+        }
+        let after = try Detector.analyze(DailyScreens.image(36, world: world), settings: settings, context: policy.context(at: 9))
+        return after.action == nil
+    }
+
+    static func verifyFishing() throws -> Bool {
+        let s = try DailyScreens.fishingSettings()
+        let size = CGSize(width:1440,height:990)
+        let space = try TouchSpace(pixels:size,points:size,revision:1)
+        var p = SessionPolicy(settings:s,armed:true)
+        var actions = [Int]()
+        for (i, number) in [42,44,45,46,47,48,43,43,43,43,42,42,43,43].enumerated() {
+            let time = Double(i) * 0.8
+            let frame = FrameStamp(target:s.region.rawValue,space:space,generation:1,capturedAt:time)
+            let response = try Detector.analyze(DailyScreens.image(number), settings:s,context:p.context(at:time))
+            if number != 43, response.action != nil { print("unexpected fishing", number); return false }
+            if case .tap(let action) = p.consider(response, stamp:frame, now:time + 0.10) {
+                guard action.kind == .liftRod, abs(action.point.x - 0.86) < 0.014,
+                      abs(action.point.y - 0.83) < 0.014 else { return false }
+                actions.append(i)
+                p.delivered(action, at: time+0.20)
+            } else if number == 43 && response.action == nil { print("fishing",i,response.reason) }
+        }
+        return actions == [7,13]
+    }
+
+    static func verifyGifts() throws -> Bool {
+        var s = DailyScreens.potSettings()
+        s.tools.pot = .off
+        try DailyScreens.installGift(in:&s)
+        let size = CGSize(width:1440,height:990)
+        let space = try TouchSpace(pixels:size,points:size,revision:1)
+        var p = SessionPolicy(settings:s,armed:true)
+        for i in 50...54 {
+            let analysis = try Detector.analyze(DailyScreens.image(i),settings:s)
+            if i == 52 {
+                guard let action = analysis.action, action.kind == .claimGift, abs(action.point.y-0.63)<0.016
+                else { print("gift row guard",analysis.reason); return false }
+            } else if analysis.action != nil {
+                print("unexpected gift",i,analysis.reason)
+                return false
+            }
+        }
+        var actions = [Int]()
+        for step in 0..<3 {
+            let t = Double(step)*2
+            let a = try Detector.analyze(DailyScreens.image(49),settings:s,context:p.context(at:t))
+            for delta in [0.0,0.3] {
+                let frame = FrameStamp(target:s.region.rawValue,space:space,generation:1,capturedAt:t+delta)
+                if case .tap(let button) = p.consider(a,stamp:frame,now:t+delta+0.01) {
+                    guard button.kind == .claimGift else {return false}
+                    actions.append(Int((button.point.y*100).rounded()))
+                    p.delivered(button,at:t+delta+0.05)
+                }
+            }
+        }
+        return actions == [43,63]
+    }
+
     static func main() throws {
         guard CommandLine.arguments.count == 3 else {
             print("用法 panel-bench 凯瑟琳菜单 IMG_9453.PNG")
@@ -231,6 +317,15 @@ enum PanelBench {
         let entry = try verifyMailAndPass(world)
         if !entry { failures.append(31) }
         print(entry ? "PASS" : "FAIL", "HUD, menu, mail, claim, HUD, pass, claim, no repeated entry")
+        let pot = try verifyPot(world)
+        if !pot { failures.append(32) }
+        print(pot ? "PASS" : "FAIL", "teapot 5 steps, 5 controls and no repeat")
+        let fishing = try verifyFishing()
+        if !fishing { failures.append(43) }
+        print(fishing ? "PASS" : "FAIL", "fishing 2 bites, negative screens, sustained prompt and re-arm")
+        let gifts = try verifyGifts()
+        if !gifts { failures.append(49) }
+        print(gifts ? "PASS" : "FAIL","learned gifts, two distinct rows, no repeat or paid controls")
         print("Failures", failures)
         if !failures.isEmpty { exit(1) }
     }

@@ -9,6 +9,9 @@ public struct ScanContext: Equatable, Sendable {
     var menuTried = false
     var passTried = false
     var bagTried = false
+    var potBagTried = false
+    var potUsed = false
+    var claimedGifts = [GiftLocation]()
     var chestMoves = 0
     var triedPickupAll = false
     var foodReady = true
@@ -33,7 +36,10 @@ struct TaskState: Sendable {
     private var emptyWorldFrames = 0
     private var moves = 0
     private var lastCook = -Double.infinity
+    private var awaitingCast = false
+    private var idleFishingFrames = 0
     private var submitted = Set<String>()
+    private var claimedGifts = [GiftLocation]()
     private var steps: [ActionKind: Double] = [:]
     var cooking = CookHistory()
     private var cookLock: CookLock?
@@ -51,6 +57,7 @@ struct TaskState: Sendable {
         // A long OCR operation is not an application switch. Delivered actions keep their
         // individual expiry. interrupt() still discards them on every genuine context change.
         cooking.reset()
+        idleFishingFrames = 0
         emptyWorldFrames = 0
         cookLock = nil
         lastSkillRead = -.infinity
@@ -66,6 +73,9 @@ struct TaskState: Sendable {
         view.menuTried = opened.contains(.openMenu)
         view.passTried = opened.contains(.openPass)
         view.bagTried = opened.contains(.openBag)
+        view.potBagTried = opened.contains(.openPotBag)
+        view.potUsed = opened.contains(.potTravel)
+        view.claimedGifts = claimedGifts
         view.chestMoves = moves
         view.triedPickupAll = pickupAllAt != nil
         view.foodReady = time - lastFood >= 60 * Double(max(1, settings.tools.foodMinutes))
@@ -82,6 +92,10 @@ struct TaskState: Sendable {
     }
 
     mutating func observe(_ obs: Observation, at time: Double) {
+        if awaitingCast {
+            idleFishingFrames = obs.fishingIdle ? idleFishingFrames + 1 : 0
+            if idleFishingFrames >= 2 { awaitingCast = false }
+        }
         if pickupAllAt != nil {
             // Only re-arm after the whole list actually disappears from the world.
             // An app switch or a single frame of a fading list is not enough.
@@ -97,7 +111,7 @@ struct TaskState: Sendable {
         if obs.hasDialogueAnchor || obs.hasIntertitle { recentStory = time }
         if obs.hasWorldAnchor {
             recentStory = -.infinity
-            if let action = lastStep, ![.openMenu, .openBag, .openPass].contains(action.kind) || time - action.at > 2.0
+            if let action = lastStep, ![.openMenu, .openBag, .openPass, .openPotBag].contains(action.kind) || time - action.at > 2.0
             {
                 lastStep = nil
             }
@@ -111,11 +125,16 @@ struct TaskState: Sendable {
         steps[action.kind] = time
         lastStep = (action.kind, action.identity, time)
         switch action.kind {
+        case .liftRod:
+            awaitingCast = true
+            idleFishingFrames = 0
         case .pickupAll:
             pickupAllAt = time
             emptyWorldFrames = 0
         case .daily: lastDaily = time
-        case .openMenu, .openPass, .openBag: opened.insert(action.kind)
+        case .claimGift:
+            claimedGifts.append(GiftLocation(page: action.identity, point: action.point))
+        case .openMenu, .openPass, .openBag, .openPotBag, .potTravel: opened.insert(action.kind)
         case .mail, .openMail: opened.insert(.openMenu)
         case .battlePass: opened.insert(.openPass)
         case .member: usedMembers.insert(action.identity)
@@ -139,6 +158,17 @@ struct TaskState: Sendable {
         let hints = context(at: now, settings: settings)
         if hints.triedPickupAll && action.kind == .pickupAll { return "已点过上方，等待检查剩余物品" }
         switch action.kind {
+        case .liftRod where awaitingCast || now - (steps[.liftRod] ?? -.infinity) < 3:
+            return "已提竿，等待下一次抛竿"
+        case .openPotBag where hints.potBagTried || hints.potUsed: return "本轮已尝试过尘歌壶"
+        case .potTravel where hints.potUsed: return "本轮已操作过尘歌壶"
+        case .claimGift where claimedGifts.count >= GiftLocation.limit ||
+            claimedGifts.contains(where: { $0.matches(action.identity, action.point) }):
+            return "本轮已处理该礼物，等待页面更新"
+        case .gadgetsTab where hints.preceding != .openPotBag: return "等待本轮背包打开"
+        case .selectPot where ![.openPotBag, .gadgetsTab].contains(hints.preceding): return "等待本轮小道具页"
+        case .placePot where !SereniteaPot.bagActions.contains(where: { $0 == hints.preceding }):
+            return "本轮尚未确认尘歌壶详情"
         case .daily where now - lastDaily < 60: return "本轮已点过每日委托，等领取结果"
         case .cook where now - lastCook < 2.5: return "等待下次手动烹饪"
         case .walkChest where moves >= 2 || now - lastMovement < 1.5: return "已限制靠近次数，等待手动调整"
@@ -159,7 +189,7 @@ struct TaskState: Sendable {
         default: break
         }
         if [
-            .rewardButton, .selectMaterial, .placeMaterial, .duration, .member, .foodTab, .selectFood,
+            .rewardButton, .claimGift, .selectMaterial, .placeMaterial, .duration, .member, .foodTab, .selectFood,
             .expeditionSlot, .sendExpedition, .closePage,
         ].contains(action.kind),
             now - (steps[action.kind] ?? -.infinity) < 1.2
@@ -169,7 +199,8 @@ struct TaskState: Sendable {
         return nil
     }
 
-    func verified(_ action: Suggestion, obs: Observation, settings: Settings, now: Double) -> Bool {
+    func verified(_ action: Suggestion, obs: Observation, settings: Settings, now: Double,
+                  layout: Layout = .standard) -> Bool {
         guard obs.taskProof == action, !obs.hasIntertitle, !obs.hasDialogueAnchor,
             reasonToHold(action, settings: settings, now: now) == nil
         else { return false }
@@ -177,6 +208,13 @@ struct TaskState: Sendable {
         let world = obs.hasWorldAnchor && obs.page == nil
         let ctx = context(at: now, settings: settings)
         switch action.kind {
+        case .openPotBag:
+            return world && settings.placesPot && !obs.interactionIconVisible && obs.items.isEmpty &&
+                !ctx.potUsed && !ctx.potBagTried && action.identity == "尘歌壶"
+        case .gadgetsTab, .selectPot, .placePot:
+            return !world && settings.placesPot && ctx.potBagTried && !ctx.potUsed && action.identity == "尘歌壶"
+        case .potTravel:
+            return world && !ctx.potUsed && SereniteaPot.travel(obs, settings: settings, layout: layout)?.action == action
         case .walkChest: return world && settings.basics.chests && f.walkToChest && action.dragEnd != nil
         case .openMenu: return world && settings.opensMail
         case .openPass: return world && settings.opensPass
@@ -189,6 +227,13 @@ struct TaskState: Sendable {
                 }
         case .openMail: return !world && settings.opensMail && ctx.preceding == .openMenu
         case .rewardButton: return !world && f.claimAll
+        case .claimGift:
+            return !world && f.claimAll && f.claimGifts && f.giftPages.contains(action.identity) &&
+                obs.pageLabels.count == 1 && obs.pageLabels[0].text == action.identity &&
+                obs.controls.count == 1 && obs.controls[0].rect == action.rect &&
+                obs.controls[0].confidence >= GiftLocation.minimumScore &&
+                ControlRole.claimGift.region.contains(action.point) &&
+                f.learned.contains { $0.boundPage == action.identity && abs($0.center.x - action.point.x) < 0.015 }
         case .closePage: return !world && f.closePages && ctx.recentDialogue
         case .selectMaterial, .placeMaterial, .submitMaterial:
             return !world && f.materialEnabled && f.turnInItems.map(Detector.clean).contains(action.identity)

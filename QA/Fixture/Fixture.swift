@@ -15,6 +15,7 @@ struct TouchFixture: App {
     private let keepList = ProcessInfo.processInfo.environment["TOUCH_KEEP_LIST_QA"] == "1"
     private let guild = ProcessInfo.processInfo.environment["TOUCH_GUILD_QA"] == "1"
     private let daily = ProcessInfo.processInfo.environment["TOUCH_DAILY_QA"] == "1"
+    private let journey = ProcessInfo.processInfo.environment["TOUCH_JOURNEY_QA"] == "1"
     private let movement = ProcessInfo.processInfo.environment["TOUCH_MOVEMENT_QA"] == "1"
     private let cooking = ProcessInfo.processInfo.environment["TOUCH_COOK_QA"] == "1"
     private let resume = ProcessInfo.processInfo.environment["TOUCH_RESUME_QA"] == "1"
@@ -24,6 +25,20 @@ struct TouchFixture: App {
     private let frames = [9420, 9421, 9432, 9423, 9424, 9419]
 
     func screenshot(fitting panel: CGSize) -> UIImage? {
+        if journey {
+            let dir = URL.documentsDirectory
+            switch step {
+            case 0...4:
+                guard let source = UIImage(contentsOfFile:dir.appendingPathComponent("world.png").path)?.cgImage
+                else { return nil }
+                return UIImage(cgImage:DailyScreens.image(31+step,world:source))
+            case 5, 7: return UIImage(contentsOfFile:dir.appendingPathComponent("guild.jpg").path)
+            case 6: return UIImage(cgImage:DailyScreens.image(1))
+            case 8, 9: return BasicScreens.image(step-2,fitting:panel)
+            case 10, 11: return UIImage(cgImage:DailyScreens.image(49))
+            default: return UIImage(cgImage:DailyScreens.image(43))
+            }
+        }
         if batch { return UIImage(contentsOfFile: URL.documentsDirectory.appendingPathComponent("batch.png").path) }
         if movement { return UIImage(contentsOfFile:URL.documentsDirectory.appendingPathComponent("movement.png").path) }
         if daily {
@@ -65,7 +80,7 @@ struct TouchFixture: App {
                         Label("已收到选项点击", systemImage: "checkmark.circle.fill").foregroundStyle(.white)
                     } else if field && resume && step == 1 && !resumed {
                         Color.teal
-                    } else if isDialogue || choice || field || guild || daily || movement || batch {
+                    } else if isDialogue || choice || field || guild || daily || movement || batch || journey {
                         if let image = screenshot(fitting: geo.size) {
                             Group {
                                 if choice && moving {
@@ -130,7 +145,13 @@ struct TouchFixture: App {
                 .onTapGesture(coordinateSpace: .local) { point in
                     let x = point.x / geo.size.width, y = point.y / geo.size.height
                     let hit: Bool
-                    if batch {
+                    if journey {
+                        let goals: [(Double,Double)] = DailyScreens.potTargets.map { ($0.1,$0.2) } +
+                            [(0.749,0.315),(0.5,0.90),(0.70,0.455),(0.17,0.91),(0.62,0.91),
+                             (0.79,0.43),(0.79,0.63),(0.86,0.83)]
+                        hit = goals.indices.contains(step) && abs(x-goals[step].0) < 0.040 &&
+                            abs(y-goals[step].1) < 0.021
+                    } else if batch {
                         let targets: [CGFloat] = keepList ? [0.414, 0.465, 0.533] : [0.414]
                         hit = targets.indices.contains(step) && abs(x - 0.668) < 0.027 &&
                             abs(y - targets[step]) < 0.012

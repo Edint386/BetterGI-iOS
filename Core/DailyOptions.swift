@@ -52,6 +52,32 @@ public struct DailyOptions: Codable, Sendable {
     public var recoverySeconds = 30
     public var cook = false
     public var cooldowns = false
+    private var potDirection: PotDirection?
+    private var placeFromBag: Bool?
+    private var fishingBite: Bool?
+    private var giftIcons: Bool?
+    public var claimGifts: Bool {
+        get { giftIcons ?? false }
+        set { giftIcons = newValue }
+    }
+    public var giftPages: [String] {
+        var seen = Set<String>()
+        return (Self.rewardPages + otherRewardPages).map(Detector.clean).filter {
+            (2...30).contains($0.count) && seen.insert($0).inserted
+        }
+    }
+    public var autoHook: Bool {
+        get { fishingBite ?? false }
+        set { fishingBite = newValue }
+    }
+    public var pot: PotDirection {
+        get { potDirection ?? .off }
+        set { potDirection = newValue }
+    }
+    public var placePot: Bool {
+        get { placeFromBag ?? false }
+        set { placeFromBag = newValue }
+    }
     public var learned: [ControlMark] = []
 
     public init() {}
@@ -76,7 +102,8 @@ public struct DailyOptions: Codable, Sendable {
     }
 
     public mutating func save(_ mark: ControlMark) {
-        learned.removeAll { $0.role == mark.role && $0.supports(mark.aspect) }
+        learned.removeAll { $0.role == mark.role && $0.supports(mark.aspect) &&
+            (mark.role != .claimGift || $0.item == mark.item) }
         learned.append(mark)
     }
 
@@ -94,6 +121,8 @@ public struct DailyOptions: Codable, Sendable {
         if lowHealth { values.append("营养袋") }
         if cook { values.append("烹饪") }
         if cooldowns { values.append("冷却显示") }
+        if pot != .off { values.append(pot.title + "尘歌壶") }
+        if autoHook { values.append("上钩提竿") }
         return values
     }
 }
@@ -105,24 +134,25 @@ extension Settings {
     public var permitsRepeatExpedition: Bool { basics.expeditions && basics.redispatch && !tools.customExpedition }
     public var scansDailyPanels: Bool {
         tools.claimAll || tools.closePages || tools.materialEnabled || tools.foodEnabled || tools.cook
-            || plansExpeditions || opensMail || tools.dailyReward
+            || plansExpeditions || opensMail || tools.dailyReward || placesPot
     }
     public var needsQuickEntry: Bool {
         opensMail || opensPass || (tools.foodEnabled && tools.openBag)
     }
     public var hasIndependentTools: Bool {
-        tools.dailyReward || tools.claimAll || tools.materialEnabled || tools.foodEnabled || tools.cook
+        tools.dailyReward || tools.claimAll || tools.materialEnabled || tools.foodEnabled || tools.cook || tools.autoHook
     }
     public var needsWorldTools: Bool {
         tools.extraInteractions || tools.cooldowns || tools.lowHealth || (basics.chests && tools.walkToChest)
-            || needsQuickEntry
+            || needsQuickEntry || tools.pot != .off
     }
 }
 
 /// A learned icon is useful for layouts for which the game displays no button text.
 /// The app stores a 20x20 gray patch and a relative point, never the original picture.
 public enum ControlRole: String, Codable, CaseIterable, Sendable {
-    case mail, foodTab, foodIcon, material, book, cook, recovery
+    case mail, foodTab, foodIcon, material, book, cook, recovery, gadgets, potItem
+    case fishingHUD, liftRod, claimGift
     public var title: String {
         switch self {
         case .mail: "派蒙菜单的邮件图标"
@@ -132,6 +162,11 @@ public enum ControlRole: String, Codable, CaseIterable, Sendable {
         case .book: "书页关闭图标"
         case .cook: "手动烹饪停止键"
         case .recovery: "便携营养袋的回血图标"
+        case .gadgets: "背包的小道具分类"
+        case .potItem: "小道具中的尘歌壶"
+        case .fishingHUD: "钓鱼界面固定标志"
+        case .liftRod: "上钩时的提竿按钮"
+        case .claimGift: "免费奖励页的可领取礼物"
         }
     }
     public var region: CGRect {
@@ -143,6 +178,11 @@ public enum ControlRole: String, Codable, CaseIterable, Sendable {
         case .book: CGRect(x: 0.79, y: 0.005, width: 0.208, height: 0.18)
         case .cook: CGRect(x: 0.25, y: 0.69, width: 0.66, height: 0.29)
         case .recovery: CGRect(x: 0.265, y: 0.824, width: 0.114, height: 0.143)
+        case .gadgets: CGRect(x: 0.085, y: 0.01, width: 0.82, height: 0.155)
+        case .potItem: SereniteaPot.grid
+        case .fishingHUD: CGRect(x: 0.006, y: 0.006, width: 0.988, height: 0.20)
+        case .liftRod: CGRect(x: 0.62, y: 0.52, width: 0.365, height: 0.45)
+        case .claimGift: CGRect(x: 0.51, y: 0.215, width: 0.45, height: 0.705)
         }
     }
 }
@@ -153,6 +193,7 @@ public struct ControlMark: Codable, Sendable {
     public let aspect: Double
     let pixels: [UInt8]
     let item: String
+    public var boundPage: String? { role == .claimGift ? item : nil }
 
     public init(role: ControlRole, center: CGPoint, image: CGImage, item: String = "") throws {
         let g = try GrayScreen(image)

@@ -35,8 +35,15 @@ struct BasicSettingsView: View {
                 Toggle("重叠时自动选择传送点", isOn: $run.settings.basics.selectTeleportPoint)
                     .disabled(!run.settings.basics.teleport || !run.settings.cloudWorldAvailable(on: run.screenSize))
                     .accessibilityIdentifier("selectTeleportPoint")
+                if run.settings.basics.teleport && run.settings.basics.selectTeleportPoint &&
+                    run.settings.cloudWorldAvailable(on: run.screenSize) {
+                    DelayPicker("选点前等待", value: $run.settings.basics.timing.waypointMS)
+                        .accessibilityIdentifier("waypointDelay")
+                    DelayPicker("选点后等待", value: $run.settings.basics.timing.panelMS)
+                        .accessibilityIdentifier("panelDelay")
+                }
             } header: { Text("地图") } footer: {
-                Text("云·原神 Duo 按从上到下的顺序选第一个已识别的传送点，跳过任务和标记。关闭自动选择后只确认详情页。")
+                Text("云·原神 Duo 从上向下选择首个可传送目标，跳过任务和标记。默认选点前等 200 毫秒，选点后等 50 毫秒。设为立即仍会复核两帧候选和新的详情页。")
             }
             Section {
                 FeatureRow(icon: "envelope", title: "领取邮件附件", detail: "邮件页的“全部领取”",
@@ -55,14 +62,14 @@ struct BasicSettingsView: View {
                     .disabled(!run.settings.basics.hasClaim && !run.settings.tools.claimAll && !run.settings.tools.dailyReward)
                     .accessibilityIdentifier("dismissToggle")
             } header: { Text("当前页领奖") } footer: {
-                Text("每日委托与派遣可分别开启。二者同时出现时优先领取委托。进入「日常与探索」设置自定义派遣及自动入口。一键再派遣仅在本轮已发出派遣领取操作后的 12 秒内生效。")
+                Text("二者同时出现时先领委托。若已自动收起委托奖励，60 秒内回到凯瑟琳菜单会优先处理派遣。一键再派遣仅在本轮发出派遣领取操作后的 12 秒内生效。")
             }
             Section {
                 NavigationLink {
                     StorySettingsView()
                 } label: {
                     Label("对白选择规则", systemImage: "text.bubble")
-                }
+                }.accessibilityIdentifier("storyRules")
                 NavigationLink {
                     PickupSettingsView()
                 } label: {
@@ -78,6 +85,24 @@ struct BasicSettingsView: View {
     }
 }
 
+private struct DelayPicker: View {
+    let title: String
+    @Binding var value: Int
+
+    init(_ title: String, value: Binding<Int>) {
+        self.title = title
+        self._value = value
+    }
+
+    var body: some View {
+        Picker(title, selection: $value) {
+            ForEach([0, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 5000], id: \.self) { ms in
+                Text(ms == 0 ? "立即" : "\(ms) 毫秒").tag(ms)
+            }
+        }
+    }
+}
+
 struct StorySettingsView: View {
     @EnvironmentObject private var run: RunController
 
@@ -85,16 +110,35 @@ struct StorySettingsView: View {
         Form {
             Section { NavigationLink("邀约、语音与交付") { StoryToolsView() } }
             Section {
+                Toggle("自动推进普通对白", isOn: $run.settings.basics.advanceDialogue)
+                    .accessibilityIdentifier("advanceDialogue")
                 Toggle("黑幕点击后继续", isOn: $run.settings.basics.intertitles)
                 Toggle("选择普通对白", isOn: $run.settings.choiceEnabled)
+                    .accessibilityIdentifier("chooseDialogue")
                 Picker("选择方式", selection: $run.settings.basics.choiceOrder) {
                     ForEach(ChoiceOrder.allCases, id: \.self) { value in
                         Text(value.name).tag(value)
                     }
                 }
                 .disabled(!run.settings.choiceEnabled)
+                .accessibilityIdentifier("choiceOrder")
+                Toggle("优先选择金色选项", isOn: $run.settings.basics.preferHighlighted)
+                    .disabled(!run.settings.choiceEnabled || run.settings.basics.choiceOrder == .keywords)
+                    .accessibilityIdentifier("goldenChoice")
             } footer: {
-                Text("普通对白最短间隔 200 毫秒。黑幕只点底部已匹配的继续提示，纯黑加载页不点。只选唯一选项时，有多条就停下。只选优先词时，没有匹配也会停下。关闭自动选择后仍可推进普通剧情。")
+                Text("首页「推进剧情」是总开关。关闭普通推进后可以手动看对白，只让助手处理黑幕和选项。金色优先仅限已识别的普通气泡，排在暂停词和优先词之后。多条金色选项时暂停。随机选择会在复核期间保持同一目标。")
+            }
+            Section {
+                DelayPicker("普通对白", value: $run.settings.basics.timing.dialogueMS)
+                    .accessibilityIdentifier("dialogueDelay")
+                DelayPicker("普通选项", value: $run.settings.basics.timing.choiceMS)
+                    .accessibilityIdentifier("choiceDelay")
+                DelayPicker("邀约选项", value: $run.settings.basics.timing.hangoutMS)
+                    .accessibilityIdentifier("hangoutDelay")
+            } header: {
+                Text("阅读等待")
+            } footer: {
+                Text("从首次看清目标开始计时。内容或画面变化会重新确认。立即表示不加额外等待，普通对白仍保留最短 200 毫秒点击间隔。")
             }
             Section {
                 WordLink(title: "优先词", prompt: "例如 继续前进", words: $run.settings.basics.preferredWords,

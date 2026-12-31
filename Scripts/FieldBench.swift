@@ -55,7 +55,7 @@ let actions: [(String, ActionKind, String, CGFloat, CGFloat)] = [
     ("panel", .teleport, "传送", 0.85, 0.932)
 ]
 let input = try CommandLine.arguments.dropFirst().map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
-var good = 0, pairs = 0, checks = 0
+var good = 0, pairs = 0, checks = 0, manual = 0
 var failures = [String]()
 func read(_ data: Data, _ settings: Settings) throws -> Analysis {
     let frame = try Detector.Capture(data)
@@ -93,6 +93,22 @@ for (i, sample) in actions.enumerated() {
     try autoreleasepool {
         let image = try Detector.decode(input[i])
         let size = CGSize(width: image.width, height: image.height)
+        if i < 5 {
+            var marked = config
+            marked.saveAnchor(try Anchor(role:.world,center:CGPoint(x:0.038,y:0.044),image:image))
+            for bytes in [input[i], try jpeg(image)] {
+                let found = try read(bytes,marked)
+                let sign = FrameStamp(target:marked.region.rawValue,
+                                      space:try TouchSpace(pixels:size,points:size,revision:1),
+                                      generation:1,capturedAt:1)
+                var policy = SessionPolicy(settings:marked.active(armed:true,screen:size),armed:true)
+                guard found.action?.kind == sample.1, found.action?.label.hasPrefix(sample.2) == true,
+                      case .waiting = policy.consider(found,stamp:sign,now:1),
+                      try checkPair(found,found,marked,size:size)
+                else { failures.append("manual-"+sample.0); continue }
+                manual += 1
+            }
+        }
         let variants = [("png",input[i]), ("jpeg",try jpeg(image)), ("low",try jpeg(image,quality:0.35)),
                         ("left",try jpeg(image,shift:-3)), ("right",try jpeg(image,shift:3))]
         var previous: Analysis?
@@ -158,5 +174,5 @@ for (n,i,box) in [
     ("no-pin",6,CGRect(x:0.68,y:0.89,width:0.06,height:0.078))] {
     try check(n,jpeg(Detector.decode(input[i]),masked:[box]),config)
 }
-print("RESULT single \(good)/35, pairs \(pairs)/28, controls \(checks)/37")
+print("RESULT single \(good)/35, pairs \(pairs)/28, controls \(checks)/37, manual \(manual)/10")
 if !failures.isEmpty { print("FAILURES", failures); exit(1) }
